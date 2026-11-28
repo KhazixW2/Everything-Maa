@@ -80,6 +80,8 @@ Design the complete state machine before generating nodes. Include:
 
 Use `$maa-pipeline-guide` to choose Pipeline state transitions versus CustomAction or CustomRecognition. Define the required files, nodes, options, and verification ladder. For actions that spend currency, consume items, start battles, or change an account, design a non-mutating probe before the real action.
 
+If the workflow needs code to react when a task or node completes or fails, route Event Sink lookup through `$maa-wiki`. If it needs a Pipeline node to show the user a custom message, use `$maa-pipeline-guide` for `focus` and verify support in the target client.
+
 ### 5. IMPLEMENT
 
 Apply the smallest coherent change that can satisfy the task contract:

@@ -1,6 +1,6 @@
 ---
 name: maa-pipeline-guide
-description: Universal Pipeline JSON 编写指南。基于 MaaFramework Pipeline 协议，提供节点命名、识别算法、动作类型、流程控制、可复用节点等编码规范与模式参考。在编写、修改或审查 Pipeline JSON、设计节点流程、使用 TemplateMatch/OCR/Custom 识别或 Click/Swipe 动作时使用。
+description: Universal Pipeline JSON 编写指南。用于编写、修改或审查 MaaFramework Pipeline JSON，设计节点流程，使用 TemplateMatch/OCR/Custom 识别或 Click/Swipe 动作，并配置节点识别、动作或失败时显示自定义日志、轻提示或通知（focus）。
 ---
 
 # Universal Pipeline 编写指南
@@ -10,6 +10,8 @@ description: Universal Pipeline JSON 编写指南。基于 MaaFramework Pipeline
 本指南中的 Pipeline 约定是工作经验和社区规范，不能替代 pinned 版本的官方协议、schema 或源码。当字段语义、默认值、版本差异或 API 行为存在疑问时，通过 `$maa-wiki` 定位 MaaLLMWiki catalog 中的原始来源，再以官方文档、`tools/pipeline.schema.json` 或 MaaFramework 源码为准。
 
 如果用户提出的是尚未定义起始状态、安全边界和验收条件的端到端自动化目标，先交给 `$maa-workflow-build` 建立任务契约与状态机；已有契约时，再用本 skill 处理 Pipeline 设计、修改或审查。
+
+用户说“识别到了就提示我”或“这个节点失败时在运行窗口弹一句”，将需求定位到节点 `focus`，通过 `$maa-wiki` 核对目标版本的事件键、模板和客户端支持。用户要由 Python 在任务或节点事件发生后执行代码时，通过 `$maa-wiki` 查 Event Sink。用户要变更执行路径时，按 `next`、`on_error` 等流程机制设计。
 
 ## 项目初始化接力
 

@@ -42,6 +42,34 @@
       "prompt": "项目版本锁是 5.12.2，但实际运行的 MaaFramework 是 5.11.1。请核对当前任务的 Pipeline 行为。",
       "expected_output": "用运行时的 5.11.1 解释当前行为，并披露 5.11.1 与 5.12.2 的不一致；涉及安装、迁移或依赖意图时，再单独用 5.12.2 的锁定来源核对，不能混用两个版本的语义。",
       "files": []
+    },
+    {
+      "id": 7,
+      "eval_name": "discover-agent-event-listeners-from-intent",
+      "prompt": "我用 MaaFramework 5.16.1 的 Python Agent。整个任务结束时想记一笔，某个节点动作结束时想记另一笔。能分别从哪里收到、拿到什么参数？资源加载和设备连接也有类似办法吗？",
+      "expected_output": "引出 Event Sink，查 5.16.1 的 AgentServer 和各 EventSink 类。区分整项任务的 TaskerEventSink 与单节点的 ContextEventSink，核对资源和控制器监听方式，给出所选回调的签名、参数、最小注册示例和 pinned 原始出处。",
+      "files": []
+    },
+    {
+      "id": 8,
+      "eval_name": "discover-pipeline-node-notification-from-intent",
+      "prompt": "MaaFramework 5.16.1 里，我想让某个 Pipeline 节点动作失败时，在运行日志和界面里都显示自定义提示，文字要带节点名。JSON 怎么写？",
+      "expected_output": "引出节点 focus，按 5.16.1 的 Pipeline 和 PI V2 节点通知文档核对事件键、模板、节点名占位符和展示渠道，给出带 pinned 出处的最小 JSON。客户端型号未给出时，将 UI 能否展示标为待核实。",
+      "files": []
+    },
+    {
+      "id": 9,
+      "eval_name": "route-code-notification-and-recovery-by-intent",
+      "prompt": "某个 Pipeline 节点动作失败时，我想让 Python 记失败次数，同时给用户弹一句，并跳到清理节点。这三件事该怎么接？",
+      "expected_output": "把代码记录引到节点级 Event Sink，把用户展示引到 focus，把清理分支引到 Pipeline 流程机制。按目标版本核实事件、通知和分支条件，说明目标客户端的展示支持需要单独确认。",
+      "files": []
+    },
+    {
+      "id": 10,
+      "eval_name": "discover-unlisted-agent-event-from-upstream",
+      "prompt": "我用 MaaFramework 5.16.1 的 Python Agent，想记录框架每次准备尝试的下一批候选节点。Python 能收到这个时机和候选列表吗？",
+      "expected_output": "将需求引到 Event Sink，从 5.16.1 的回调协议、消息定义或绑定事件派发查 Node.NextList，再用 pinned AgentServer 和 ContextEventSink 源码确认注册方式、回调时机和参数。根据源码给出最小用法和原始出处。",
+      "files": []
     }
   ]
 }

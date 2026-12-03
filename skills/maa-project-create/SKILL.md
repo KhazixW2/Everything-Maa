@@ -1,6 +1,6 @@
 ---
 name: maa-project-create
-description: Create, extend, diagnose, and update MaaFramework application projects through the create-maa-project MCP server or CLI. Use when asked to start or scaffold a Maa project, choose Pipeline versus Python Agent templates, add dev tools, GitHub workflows, Agent support, or resource packs, run project doctor, sync metadata, update schema/runtime/OCR/dependencies, inspect or restore backups, or hand a newly created project to other Maa skills.
+description: Create and maintain MaaFramework application projects through create-maa-project, and guide desktop UI packaging for MaaFramework projects, including MaaPracticeBoilerplate. Use for scaffolding, Pipeline or Python Agent templates, dev tools, GitHub workflows, release package layout or missing assets, project doctor, metadata sync, runtime/schema/OCR/dependency updates, backups, or project handoff.
 ---
 
 # Maa Project Create
@@ -9,7 +9,13 @@ description: Create, extend, diagnose, and update MaaFramework application proje
 
 创建或更新项目涉及 MaaFramework schema、runtime、binding 兼容性或依赖版本时，通过 `$maa-wiki` 定位官方来源后再执行 `update` 或解释报告。`create-maa-project` 的报告是执行结果，不是 MaaFramework 官方契约本身。
 
-Use `create-maa-project` as the project lifecycle engine. Do not reproduce its templates or manually imitate its managed-file behavior.
+Use `create-maa-project` as the lifecycle engine for projects it manages. Do not reproduce its templates or manually imitate its managed-file behavior.
+
+## Develop locally and package for distribution
+
+日常开发在工作区直接编辑、校验、运行和调试 Pipeline、资源及 Project Interface。Pipeline 编辑和调试可参考 MaaDebugger、`maa-support-extension` 和 MaaPipelineEditor，制作素材可参考 MFAToolsPlus，命令行检查可参考 `maafw-cli`。CMP 项目按已启用的工具运行 `pnpm check`，Agent 项目还可运行 `pnpm check:py`。工具入口见 [MaaFramework 开发工具](https://github.com/MaaXYZ/MaaFramework#开发工具)。
+
+在面向用户分发时，才把预编译 UI、MaaFramework 运行库和项目资源一起打包。需要提前验证最终产物时，使用项目已有的打包测试工作流。为项目添加发布 CI、选用通用 UI 或排查包内文件时，先检查目标仓库的工作流和资源布局，再读 [桌面分发指南](references/desktop-release.md)。
 
 ## Load the bundled upstream Skill
 

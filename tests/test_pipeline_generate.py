@@ -128,3 +128,62 @@ def test_find_project_root_does_not_fallback_to_git_directory(
 
     with pytest.raises(RuntimeError, match="无法定位项目根目录"):
         module.find_project_root()
+
+
+@pytest.mark.parametrize(
+    ("environment", "dimensions", "expected"),
+    [
+        ({}, (None, None), (720, 1280)),
+        ({"SCREEN_SIZE": "1080x1920"}, (None, None), (1080, 1920)),
+        (
+            {"SCREEN_WIDTH": "1440", "SCREEN_HEIGHT": "2560"},
+            (None, None),
+            (1440, 2560),
+        ),
+        (
+            {"SCREEN_SIZE": "1080x1920", "SCREEN_WIDTH": "1440", "SCREEN_HEIGHT": "2560"},
+            (None, None),
+            (1080, 1920),
+        ),
+        (
+            {"SCREEN_SIZE": "1080x1920", "SCREEN_WIDTH": "1440", "SCREEN_HEIGHT": "2560"},
+            (900, 1600),
+            (900, 1600),
+        ),
+    ],
+)
+def test_generate_node_screen_size(
+    monkeypatch: pytest.MonkeyPatch, environment, dimensions, expected
+):
+    module = load_module("test_generate_node_screen_size", SCRIPT_DIR / "generate_node.py")
+    for key in ("SCREEN_SIZE", "SCREEN_WIDTH", "SCREEN_HEIGHT"):
+        monkeypatch.delenv(key, raising=False)
+    for key, value in environment.items():
+        monkeypatch.setenv(key, value)
+
+    assert module.get_screen_size(*dimensions) == expected
+
+
+def test_generate_node_cli_uses_default_screen_size(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    module = load_module("test_generate_node_cli", SCRIPT_DIR / "generate_node.py")
+    for key in ("SCREEN_SIZE", "SCREEN_WIDTH", "SCREEN_HEIGHT"):
+        monkeypatch.delenv(key, raising=False)
+    output = tmp_path / "main.json"
+    monkeypatch.setattr(sys, "argv", ["generate_node.py", "目标", "TestNode", str(output)])
+    monkeypatch.setattr(module, "resolve_pipeline_path", lambda _: output)
+    monkeypatch.setattr(module, "connect_device", lambda: "stub-controller")
+    monkeypatch.setattr(module, "find_target_box", lambda *_: ([700, 1260, 20, 20], 0.99))
+    captured = {}
+
+    def capture_pipeline(pipeline_file, node_name, node_config, overwrite):
+        captured.update(path=pipeline_file, name=node_name, config=node_config)
+        return pipeline_file
+
+    monkeypatch.setattr(module, "merge_into_pipeline", capture_pipeline)
+    module.main()
+
+    assert captured["path"] == str(output)
+    assert captured["name"] == "TestNode"
+    assert captured["config"]["roi"] == [680, 1240, 40, 40]

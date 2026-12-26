@@ -112,10 +112,11 @@ def test_integration_catalog_resolves_to_known_mcp_servers():
         if "mcpServer" in tool:
             assert tool["mcpServer"] in mcp_catalog["servers"], name
 
-    create_cli = integrations["tools"]["create-maa-project"]["cli"]
-    create_server = mcp_catalog["servers"]["create-maa-project"]
-    assert create_cli["command"] == create_server["command"]
-    assert create_cli["args"] == create_server["args"][:-1]
+    create = integrations["tools"]["create-maa-project"]
+    assert "mcpServer" not in create
+    assert create["cli"]["command"] == "npx"
+    assert "create-maa-project" not in mcp_catalog["servers"]
+    assert mcp_catalog["profiles"]["authoring"] == mcp_catalog["profiles"]["core"]
 
 
 def test_distribution_manifests_match_package_version():

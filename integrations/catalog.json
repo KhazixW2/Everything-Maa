@@ -8,16 +8,26 @@
     },
     "create-maa-project": {
       "role": "project-lifecycle",
-      "description": "Use for deterministic Maa project creation, structured updates, doctor, diff, and release scaffolding.",
-      "mcpServer": "create-maa-project",
+      "description": "Use the upstream Agent Skill and on-demand CLI for deterministic Maa project creation, structured maintenance, doctor, backups, and release scaffolding.",
+      "status": "external-optional",
+      "package": "create-maa-project",
+      "version": "latest",
+      "versionPolicy": "latest",
+      "license": "AGPL-3.0-or-later",
+      "upstream": "https://github.com/Windsland52/create-maa-project",
+      "skillPath": "skills/create-maa-project/SKILL.md",
+      "install": "on-demand",
       "cli": {
-        "command": "uvx",
+        "command": "npx",
         "args": [
-          "--upgrade",
-          "--from",
-          "create-maa-project",
+          "--yes",
+          "--package",
+          "create-maa-project@latest",
+          "--",
           "create-maa-project"
         ],
+        "versionFlag": "--cli-version",
+        "helpFlag": "--help",
         "reportFlag": "--report"
       }
     },

@@ -1,21 +1,23 @@
-# CLI fallback and report contract
+# CLI and report contract
 
 Use the latest external runtime and read its current integrated Skill or README first as described in [upstream-skill-discovery.md](upstream-skill-discovery.md). Do not compose a project-changing command until that handoff and the current `--help` output have been read.
 
 ## Base command
 
+Use the upstream primary npm distribution (Node.js 22.13+). Version 4 has no MCP mode; invoke CLI directly rather than the legacy MCP.
+
 ```bash
-uvx --upgrade --from create-maa-project create-maa-project
+npx --yes --package create-maa-project@latest -- create-maa-project
 ```
 
 Verify the resolved CLI before use:
 
 ```bash
-uvx --upgrade --from create-maa-project create-maa-project --cli-version
-uvx --upgrade --from create-maa-project create-maa-project --help
+npx --yes --package create-maa-project@latest -- create-maa-project --cli-version
+npx --yes --package create-maa-project@latest -- create-maa-project --help
 ```
 
-The upstream Skill or README and `--help` define the command contract. Require the current report mode for non-interactive agent use unless the operation is only version or help discovery.
+The upstream Skill or README and `--help` define the command contract. Use `--report` for non-interactive agent use unless the operation is only version or help discovery. Add `--yes --no-interactive` and explicit choices only to create; maintenance uses one mode per invocation and `--report`. Preserve `CREATE_MAA_PROJECT_AUTO_UPDATE=0` if set for an offline or reproducible run.
 
 ## Create and maintenance routing
 

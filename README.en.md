@@ -30,8 +30,10 @@ The default `core` profile installs all thirteen skills and configures MaaMCP. P
 | --- | --- |
 | `skills-only` | Maa skills only |
 | `core` | Maa skills + MaaMCP |
-| `authoring` | Core + create-maa-project project lifecycle MCP |
-| `full` | Authoring + isolated Playwright MCP |
+| `authoring` | Same as Core (retained as a compatible profile name) |
+| `full` | Core + isolated Playwright MCP |
+
+create-maa-project v4 removed its MCP server. Every profile includes the `maa-project-create` skill, which reads the upstream Skill and runs the CLI on demand with `npx --yes --package create-maa-project@latest -- create-maa-project`. To upgrade a previous installer-managed configuration, reinstall the same profile: unchanged managed CMP MCP entries are removed, but unrelated or user-modified configuration is not automatically deleted. If a previously managed CMP entry or Codex block was modified, the installer stops before writing; review the conflict before retrying. Native plugin users receive the new MCP manifest when they update the plugin.
 
 Useful operations:
 
@@ -110,7 +112,7 @@ The current baseline supports Python 3.10 and later and Node.js 18 and later. Do
 
 ## Scope and dependencies
 
-Everything Maa does not vendor create-maa-project, MaaEvidenceKit, MaaMCP, maafw-cli, Playwright MCP, MaaFramework binaries, OCR models, `@nekosu/maa-tools`, the MaaLLMWiki `maallmwiki` Skill, its catalog, or Project Interface V2 protocol snapshots. MCP and CLI launch contracts resolve upstream packages at latest by default; a fixed version is used only when explicitly configured. Create-maa-project and MaaEvidenceKit hand off to the upstream README or integrated Skill. The `maa-wiki` skill hands off to the raw upstream `maallmwiki` Skill and does not download, cache, or copy that Skill or catalog content into installations; Interface and option guidance resolves protocol semantics through project evidence and pinned upstream documentation and schemas. MaaMCP, create-maa-project, and the experimental maafw-cli skill require `uvx`; Playwright MCP and `@nekosu/maa-tools` require `npx`. Maafw-cli runs on demand without persistent installation by a profile. When invoking MaaEvidenceKit, resolve `maa-evidence-kit@latest` on demand with `npx`; reject a stale `maa-evidence` executable from `PATH`.
+Everything Maa does not vendor create-maa-project, MaaEvidenceKit, MaaMCP, maafw-cli, Playwright MCP, MaaFramework binaries, OCR models, `@nekosu/maa-tools`, the MaaLLMWiki `maallmwiki` Skill, its catalog, or Project Interface V2 protocol snapshots. MCP and CLI launch contracts resolve upstream packages at latest by default; a fixed version is used only when explicitly configured. Create-maa-project and MaaEvidenceKit hand off to the upstream README or integrated Skill. The `maa-wiki` skill hands off to the raw upstream `maallmwiki` Skill and does not download, cache, or copy that Skill or catalog content into installations; Interface and option guidance resolves protocol semantics through project evidence and pinned upstream documentation and schemas. MaaMCP and the experimental maafw-cli skill require `uvx`; create-maa-project v4 CLI, Playwright MCP, and `@nekosu/maa-tools` require `npx`. Create-maa-project and maafw-cli run on demand without persistent installation by a profile. Create-maa-project requires Node.js 22.13 or later. When invoking MaaEvidenceKit, resolve `maa-evidence-kit@latest` on demand with `npx`; reject a stale `maa-evidence` executable from `PATH`.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for license boundaries and [README.md](README.md) for Chinese documentation.
 

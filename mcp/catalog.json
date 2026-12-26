@@ -6,12 +6,10 @@
       "maa-mcp"
     ],
     "authoring": [
-      "maa-mcp",
-      "create-maa-project"
+      "maa-mcp"
     ],
     "full": [
       "maa-mcp",
-      "create-maa-project",
       "playwright"
     ]
   },
@@ -28,21 +26,6 @@
         "--from",
         "maa-mcp",
         "maa-mcp"
-      ]
-    },
-    "create-maa-project": {
-      "description": "Create, update, diagnose, and release MaaFramework application projects.",
-      "package": "create-maa-project",
-      "version": "latest",
-      "license": "AGPL-3.0-or-later",
-      "upstream": "https://github.com/Windsland52/create-maa-project",
-      "command": "uvx",
-      "args": [
-        "--upgrade",
-        "--from",
-        "create-maa-project",
-        "create-maa-project",
-        "--mcp"
       ]
     },
     "playwright": {

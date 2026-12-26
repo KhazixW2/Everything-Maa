@@ -47,7 +47,7 @@ Do not select a historical tag or substitute a local Skill from this repository.
 Check the latest runtime before operation:
 
 ```bash
-uvx --upgrade --from create-maa-project create-maa-project --cli-version
+npx --yes --package create-maa-project@latest -- create-maa-project --cli-version
 ```
 
-The launcher may also synchronize its managed Skill. Let that latest-runtime behavior run, and do not cache a command catalog across sessions. If authoritative guidance cannot be read, stop instead of composing commands from memory.
+The launcher may also synchronize its managed Skill. Respect an explicit `CREATE_MAA_PROJECT_AUTO_UPDATE=0` for offline or reproducible work, and do not cache a command catalog across sessions. The v4 integration uses the CLI only; old 3.x MCP tool names are not authority. If authoritative guidance cannot be read, stop instead of composing commands from memory.

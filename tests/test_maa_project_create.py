@@ -13,12 +13,15 @@ SKILL_DIR = ROOT / "skills" / "maa-project-create"
 def test_project_create_skill_routes_to_external_lifecycle_engine():
     text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
 
-    assert "`create_project`" in text
-    assert "`doctor`" in text
-    assert "`list_backups`" in text
+    assert "`create_project`" not in text
+    assert "Version 4 removed the MCP server" in text
+    assert "--yes --no-interactive" in text
+    assert "--report" in text
+    assert "--doctor --report" in text
+    assert "--list-backups --report" in text
     assert "$maa-project-init" in text
     assert "Do not reproduce its templates" in text
-    assert "resourcePackSlug" in text
+    assert "resource-pack slug" in text
     assert "`diff`" not in text
 
 
@@ -47,21 +50,19 @@ def test_project_create_cli_reference_matches_catalog_pin():
     integration_catalog = json.loads(
         (ROOT / "integrations" / "catalog.json").read_text(encoding="utf-8")
     )
-    server = mcp_catalog["servers"]["create-maa-project"]
-
-    assert server["version"] == "latest"
-    assert "uvx --upgrade --from create-maa-project" in reference
+    tool = integration_catalog["tools"]["create-maa-project"]
+    assert "create-maa-project" not in mcp_catalog["servers"]
+    assert all("create-maa-project" not in servers for servers in mcp_catalog["profiles"].values())
+    assert "mcpServer" not in tool
+    assert tool["version"] == "latest"
+    assert tool["package"] == "create-maa-project"
+    assert tool["cli"]["command"] == "npx"
+    assert tool["cli"]["args"] == ["--yes", "--package", "create-maa-project@latest", "--", "create-maa-project"]
+    assert "npx --yes --package create-maa-project@latest -- create-maa-project" in reference
+    assert tool["cli"]["reportFlag"] == "--report"
+    assert tool["cli"]["versionFlag"] == "--cli-version"
     assert "create-maa-project==" not in reference
     assert "v3.2.0" not in reference
-    assert integration_catalog["tools"]["create-maa-project"]["mcpServer"] == (
-        "create-maa-project"
-    )
-    assert integration_catalog["tools"]["create-maa-project"]["cli"]["args"] == [
-        "--upgrade",
-        "--from",
-        "create-maa-project",
-        "create-maa-project",
-    ]
 
 
 def test_project_create_openai_metadata_and_evals_are_discoverable():

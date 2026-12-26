@@ -30,8 +30,10 @@ Claude Code 也可以通过自托管 marketplace 安装原生插件：
 | --- | --- |
 | `skills-only` | 仅 Maa skills |
 | `core` | Maa skills + MaaMCP |
-| `authoring` | Core + create-maa-project 项目生命周期 MCP |
-| `full` | Authoring + 隔离模式 Playwright MCP |
+| `authoring` | 与 Core 相同（保留原有 profile 名称） |
+| `full` | Core + 隔离模式 Playwright MCP |
+
+create-maa-project v4 已移除 MCP。所有 profile 均包含 `maa-project-create` skill，需要创建或维护项目时读取上游 Skill，并通过 `npx --yes --package create-maa-project@latest -- create-maa-project` 按需运行 CLI。旧版安装重新执行相同 profile 的 install 即可移除未修改的、由 Everything Maa 管理的 CMP MCP；无关或用户修改的配置不会被自动删除。若原有受管 CMP 条目或 Codex 配置块被用户修改，安装器会在写入前停止，请先核对冲突再重试。原生插件用户更新插件后使用新的 MCP 清单。
 
 常用操作：
 
@@ -110,7 +112,7 @@ npm run smoke:maafw-cli
 
 ## 范围与依赖
 
-Everything Maa 不复制 create-maa-project、MaaEvidenceKit、MaaMCP、maafw-cli、Playwright MCP、MaaFramework 二进制、OCR 模型、`@nekosu/maa-tools`、MaaLLMWiki 的 `maallmwiki` Skill、catalog 或 Project Interface V2 协议快照。MCP 与 CLI 命令契约默认解析上游发行包的 latest，仅在显式配置固定版本时使用该版本；create-maa-project 与 MaaEvidenceKit 还衔接上游 README 或集成 Skill。`maa-wiki` skill 衔接 raw GitHub URL 上的上游 `maallmwiki` Skill，不下载、缓存或复制该 Skill 和 catalog 内容到安装目录；Interface 与 option 指南通过项目证据和 pinned 上游文档/schema 解析协议语义。MaaMCP、create-maa-project 和实验性的 maafw-cli skill 需要 `uvx`，Playwright MCP 和 `@nekosu/maa-tools` 需要 `npx`；maafw-cli 仅按需运行，不由 profile 持久安装。调用 MaaEvidenceKit 时，通过 `npx` 按需解析 `maa-evidence-kit@latest`；不要回退到 `PATH` 中的旧 `maa-evidence` 可执行文件。
+Everything Maa 不复制 create-maa-project、MaaEvidenceKit、MaaMCP、maafw-cli、Playwright MCP、MaaFramework 二进制、OCR 模型、`@nekosu/maa-tools`、MaaLLMWiki 的 `maallmwiki` Skill、catalog 或 Project Interface V2 协议快照。MCP 与 CLI 命令契约默认解析上游发行包的 latest，仅在显式配置固定版本时使用该版本；create-maa-project 与 MaaEvidenceKit 还衔接上游 README 或集成 Skill。`maa-wiki` skill 衔接 raw GitHub URL 上的上游 `maallmwiki` Skill，不下载、缓存或复制该 Skill 和 catalog 内容到安装目录；Interface 与 option 指南通过项目证据和 pinned 上游文档/schema 解析协议语义。MaaMCP 和实验性的 maafw-cli skill 需要 `uvx`，create-maa-project v4 CLI、Playwright MCP 和 `@nekosu/maa-tools` 需要 `npx`；create-maa-project 与 maafw-cli 均按需运行，不由 profile 持久安装。create-maa-project 要求 Node.js 22.13 或更高版本。调用 MaaEvidenceKit 时，通过 `npx` 按需解析 `maa-evidence-kit@latest`；不要回退到 `PATH` 中的旧 `maa-evidence` 可执行文件。
 
 许可证边界见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；英文文档见 [README.en.md](README.en.md)。
 

@@ -9,7 +9,7 @@ description: Create and maintain MaaFramework application projects through creat
 
 创建或更新项目涉及 MaaFramework schema、runtime、binding 兼容性或依赖版本时，通过 `$maa-wiki` 定位官方来源后再执行 `update` 或解释报告。`create-maa-project` 的报告是执行结果，不是 MaaFramework 官方契约本身。
 
-Use `create-maa-project` as the lifecycle engine for projects it manages. Do not reproduce its templates or manually imitate its managed-file behavior.
+Use the upstream Agent Skill and latest `create-maa-project` CLI as the lifecycle engine for projects it manages. Version 4 removed the MCP server; do not invoke its former MCP tools or fall back to the older MCP runtime. Do not reproduce its templates or manually imitate its managed-file behavior.
 
 ## Develop locally and package for distribution
 
@@ -33,18 +33,18 @@ Preserve the latest upstream Skill or README's non-interactive, JSON-report, ver
 
 Choose the smallest operation that matches the user's intent:
 
-| Intent | MCP tool | Mutation |
+| Intent | CLI arguments (after the base command) | Mutation |
 | --- | --- | --- |
-| Create a project | `create_project` | Yes |
-| Check project health | `doctor` | No |
-| Change supported metadata | `sync` | Yes |
-| Add Agent, resource pack, CI, or dev tooling | `add` | Yes |
-| Update schema, MaaFW, runtime, OCR, or dependencies | `update` | Yes |
-| Inspect backups | `list_backups` / `show_backup` | No |
-| Restore a backup | `restore` | Yes, potentially destructive |
-| Remove local cache | `clean_cache` | Yes |
+| Create a project | `<path> --yes --no-interactive` plus explicit creation options and `--report` | Yes |
+| Check project health | `--doctor --report` | No |
+| Change supported metadata | `--sync <target>` with the current target-specific flags and `--report`; e.g. `--sync version --version <version> --report` | Yes |
+| Add Agent, resource pack, CI, or dev tooling | `--add <addon> --report` | Yes |
+| Update schema, MaaFW, runtime, OCR, or dependencies | `--update <target> --report` | Yes |
+| Inspect backups | `--list-backups --report` / `--show-backup <id> --report` | No |
+| Restore a backup | `--restore <id> --dry-run --report`, then explicit confirmation before real restore | Yes, potentially destructive |
+| Remove local cache | `--clean-cache --report` | Yes |
 
-Prefer MCP when it is configured. Use the latest CLI fallback in [references/cli-and-reports.md](references/cli-and-reports.md) when MCP is unavailable or when a follow-up command must run with a different working directory. See [references/upstream-skill-discovery.md](references/upstream-skill-discovery.md) for the latest-version handoff.
+Use the on-demand latest CLI in [references/cli-and-reports.md](references/cli-and-reports.md) with the project as the working directory for maintenance. See [references/upstream-skill-discovery.md](references/upstream-skill-discovery.md) for the latest-version handoff. Check `--cli-version` and `--help` before the first operation; if the agent has no shell access, request a handoff rather than trying the retired MCP.
 
 ## Create workflow
 
@@ -53,24 +53,24 @@ Prefer MCP when it is configured. Use the latest CLI fallback in [references/cli
    - project folder/path;
    - `pipeline` or `agent` template;
    - ASCII kebab-case slug and human display name when they differ;
-   - controller targets (`Adb`, `Win32`, `MacOS`, `PlayCover`, `Gamepad`, `WlRoots`);
+   - controller targets (verify the current upstream options; examples: `Adb`, `Win32`, `MacOS`, `PlayCover`, `Gamepad`, `Linux`);
    - license;
    - add-ons and optional resource-pack slug;
    - whether the tool may initialize Git and create the initial commit.
 3. Default to `pipeline` only when the user does not need Python custom logic. Choose `agent` when they ask for CustomAction, CustomRecognition, AgentServer, or Python business logic.
 4. For a normal maintained repository, recommend `dev-tools` and `github`; do not silently add them when the user asked for a minimal resource-only project.
-5. Require `resourcePackSlug` whenever `resource-pack` is selected. Keep it ASCII kebab-case; use the label for localized display text.
-6. Call `create_project` once with the resolved choices. Avoid a sequence of partially overlapping create calls.
+5. Require an ASCII kebab-case resource-pack slug whenever `resource-pack` is selected. Pass it as the positional slug after `--add resource-pack`, with `--label` for localized display text.
+6. Call the CLI create command once with the resolved choices, `--yes --no-interactive`, explicit `--no-git` when automatic commits were not approved, and `--report`. Avoid a sequence of partially overlapping create calls.
 7. Inspect the returned report before declaring success. Report written files, skipped files, pending actions, and suggested commands.
-8. Run `doctor` from the new project root. The MCP server keeps the working directory it was launched with, so use the CLI fallback with its working directory set to the new project when necessary.
+8. Run `--doctor --report` with the new project root as the working directory.
 9. Run `$maa-project-init` against the completed project to create `basic_info.md`, then route further work to the relevant Maa skill.
 
-If the loaded upstream guidance says Git initialization and the initial commit are enabled by default, keep `git=false` (or the equivalent current flag) when the user has not accepted an automatic initial commit, and report the `git` field from the create report.
+If the loaded upstream guidance says Git initialization and the initial commit are enabled by default, pass `--no-git` when the user has not accepted an automatic initial commit, and report the `git` field from the create report.
 
 ## Maintain an existing project
 
 1. Confirm the target is a create-maa-project project by locating `maa-project.json`.
-2. Run `doctor --report` first. Use `doctor.checks[].summary` and `details`, not guesses, to identify scaffold or managed-file findings.
+2. Run `--doctor --report` first. Use `doctor.checks[].summary` and `details`, not guesses, to identify scaffold or managed-file findings.
 3. Prefer `sync`, `add`, or a specific `update` target over manual edits to tool-managed files. Migrate legacy schema v1 only with an explicit `sync config` request.
 4. Never invent an `update all` operation. Use explicit update targets so pending actions and failures stay attributable.
 5. Before restore, list backups, inspect the selected backup, run a dry-run preview, and obtain explicit confirmation when restoration can replace current work. Preserve both `backupId` and `preRestoreBackupId` in the result.

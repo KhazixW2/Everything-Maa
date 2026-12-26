@@ -11,9 +11,9 @@
 
 ## 上游 Skill 定位
 
-- 首次组 MCP/CLI 操作前，先运行 `skills/maa-project-create/scripts/find-create-maa-project-skill.mjs`。
+- 首次组 CLI 操作前，先运行 `skills/maa-project-create/scripts/find-create-maa-project-skill.mjs`。
 - locator 会报告显式 checkout、独立 Skill、项目 npm 包与 npm/pnpm 全局包候选，但这些候选不覆盖权威指引。
 - 无论 locator 结果如何，都解析最新正式 Release，优先读取其集成的上游 Skill，缺失时回退 README。
-- 无法读取完整权威指引时安全停止；运行时始终通过未锁定版本的 latest 引用解析。
+- 无法读取完整权威指引时安全停止；运行时通过 `npx --yes --package create-maa-project@latest -- create-maa-project` 按需解析。v4 已移除 MCP，使用 CLI 的 `--report` JSON 结果；只对 create 使用非交互创建参数。
 
 实现位于 `skills/maa-project-create/SKILL.md`，MaaHub 发布元信息位于 `adapters/maahub/skills/maa-project-create.json`。

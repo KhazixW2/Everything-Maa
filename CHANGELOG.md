@@ -19,6 +19,7 @@ All notable changes to Everything Maa will be documented in this file. The proje
 
 ### Fixed
 
+- Adapt the create-maa-project integration to v4: route project lifecycle operations through the upstream Agent Skill and on-demand CLI with structured reports. Remove the retired CMP MCP server from native and installer configurations; retain `authoring` as a compatible alias of `core`, and reconcile unchanged installer-managed legacy entries on upgrade without deleting unrelated or modified user configuration.
 - Restore default screen-size handling in `maa-pipeline-generate` by importing `os` and cover resolution precedence and default-size ROI clipping with regression tests.
 
 ## [0.2.0] - 2026-10-06

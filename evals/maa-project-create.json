@@ -5,7 +5,7 @@
       "id": 1,
       "eval_name": "create-maintained-pipeline-project",
       "prompt": "在 ./MaaExample 创建一个 Android Pipeline 项目，使用 MIT 许可证，带开发检查和 GitHub workflows。",
-      "expected_output": "收集或推导 slug/display name 后调用 create_project，template=pipeline、controller=Adb、license=MIT、add 包含 dev-tools 和 github；检查 report，随后从新项目根运行 doctor，并把项目交给 maa-project-init。",
+      "expected_output": "收集或推导 slug/display name 后读取上游 v4 Skill 后调用 CLI，--template pipeline、--controller Adb、--license MIT、--add dev-tools --add github，并使用 --yes --no-interactive --report；检查 report，随后从新项目根运行 --doctor --report，并把项目交给 maa-project-init。",
       "files": []
     },
     {
@@ -19,7 +19,7 @@
       "id": 3,
       "eval_name": "resource-pack-requires-slug",
       "prompt": "给当前 create-maa-project 项目增加一个国服资源包。",
-      "expected_output": "先读取匹配的上游 create-maa-project Skill，确认 ASCII resourcePackSlug 和展示 label，再调用 add(resource-pack)；变更前运行 doctor，不在缺少 slug 时猜测或直接调用。",
+      "expected_output": "先读取匹配的上游 create-maa-project Skill，确认 ASCII resource-pack slug 和展示 label，再使用 CLI --add resource-pack <slug> --label <label> --report；变更前运行 --doctor --report，不在缺少 slug 时猜测或直接调用。",
       "files": []
     },
     {

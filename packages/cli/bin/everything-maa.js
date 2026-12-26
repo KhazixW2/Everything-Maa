@@ -303,8 +303,8 @@ function withoutManagedBlock(content, block) {
 function planCodexMcp(paths, servers, previousState, options) {
   const content = fs.existsSync(paths.codexConfig) ? fs.readFileSync(paths.codexConfig, "utf8") : "";
   const block = findManagedBlock(content);
-  if (block && previousState?.mcp?.block && block.text !== previousState.mcp.block && !options.force) {
-    throw new Error(`Everything Maa MCP block in ${paths.codexConfig} was modified; pass --force to replace it.`);
+  if (block && block.text !== previousState?.mcp?.block && !options.force) {
+    throw new Error(`Everything Maa MCP block in ${paths.codexConfig} is untracked or was modified; pass --force to replace it.`);
   }
   const unmanaged = withoutManagedBlock(content, block);
   for (const name of Object.keys(servers)) {
@@ -491,7 +491,7 @@ function doctor(catalog, integrations) {
     checkCommand("Python", process.platform === "win32" ? "python" : "python3"),
     checkCommand("uvx (required by Maa MCP integrations)", "uvx"),
     checkCommand(
-      "npx (required by Playwright MCP and MaaEvidenceKit)",
+      "npx (required by create-maa-project CLI, Playwright MCP and MaaEvidenceKit)",
       process.platform === "win32" ? "npx.cmd" : "npx",
     ),
   ];
@@ -525,7 +525,7 @@ Usage:
 Options:
   --scope project|user          Installation scope (default: project)
   --profile skills-only|core|authoring|full
-                                authoring adds create-maa-project; full also adds Playwright MCP
+                                authoring is an alias for core; full also adds Playwright MCP
   --project-dir <path>          Project root (default: current directory)
   --dry-run                     Preview changes without writing files
   --force                       Replace conflicting managed destinations

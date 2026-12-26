@@ -13,6 +13,7 @@ maa-pipeline-generate: 自动生成 OCR 文本节点并合并到指定 pipeline�
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 

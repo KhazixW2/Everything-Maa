@@ -10,7 +10,7 @@
       "name": "everything-maa",
       "description": "用专注的 skills 与可选的 MCP 服务创建、检查、编写、测试和运维 MaaFramework 项目。",
       "source": "./",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "author": {
         "name": "KhazixW2"
       },

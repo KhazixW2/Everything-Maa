@@ -4,6 +4,8 @@ All notable changes to Everything Maa will be documented in this file. The proje
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
 ### Changed
 
 - External runtime references now resolve latest by default when no version is specified. MaaMCP and maafw-cli use `uvx --upgrade`, while Playwright MCP and MaaEvidenceKit use npm's `@latest`; explicit fixed versions remain supported where the upstream package manager accepts them.
@@ -11,6 +13,13 @@ All notable changes to Everything Maa will be documented in this file. The proje
 - `maa-wiki` now loads MaaLLMWiki's authoritative `maallmwiki` Skill before catalog navigation and uses disclosed raw, jsDelivr, and README fallbacks while preserving pinned-source citation requirements.
 - `maa-wiki` now gives explicit version requests precedence, resolves target-project runtime and lock conflicts before choosing upstream defaults, and routes Interface protocol discovery through the upstream `maallmwiki` Skill with the root README only as a disclosed fallback.
 - `maa-workflow-build` task contracts now mark every start and success state `required: true` or `required: false`, matching the exploration gate rule that already referenced a required marker the contract did not define. Optional or deferred states can now be bounded as a safe stop, a user handoff, or later acceptance work instead of holding the gate open.
+
+- Route Pipeline `focus` and Python Event Sink requests through authoritative MaaLLMWiki guidance, distinguishing user notifications and callbacks from flow control.
+- Document desktop UI packaging, native library layout, Agent dependencies, and release artifacts for MaaPracticeBoilerplate and create-maa-project workflows.
+
+### Fixed
+
+- Restore default screen-size handling in `maa-pipeline-generate` by importing `os` and cover resolution precedence and default-size ROI clipping with regression tests.
 
 ## [0.2.0] - 2026-10-06
 
@@ -66,7 +75,8 @@ All notable changes to Everything Maa will be documented in this file. The proje
 - Cross-platform tests, upstream contract smoke tests, native plugin manifests, and release validation.
 - Self-hosted Claude marketplace metadata, a complete ten-skill MaaHub adapter set, and a machine-readable distribution catalog.
 
-[Unreleased]: https://github.com/KhazixW2/Everything-Maa/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/KhazixW2/Everything-Maa/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/KhazixW2/Everything-Maa/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/KhazixW2/Everything-Maa/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/KhazixW2/Everything-Maa/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/KhazixW2/Everything-Maa/releases/tag/v0.1.0

@@ -171,7 +171,7 @@ function selectedServers(profile, catalog) {
   );
 }
 
-function installSkills(paths, previousState, options) {
+function installSkills(paths, previousState, options, recoveringCodexInstall = false) {
   const sourceRoot = path.join(PACKAGE_ROOT, "skills");
   const entries = fs
     .readdirSync(sourceRoot, { withFileTypes: true })
@@ -189,12 +189,15 @@ function installSkills(paths, previousState, options) {
     });
   const installed = {};
 
-  for (const { name, destination } of entries) {
+  for (const { name, destination, sourceHash } of entries) {
     if (fs.existsSync(destination)) {
       const currentHash = hashDirectory(destination);
       const recorded = previousState?.skills?.[name];
       const safeToReplace = recorded && recorded.path === destination && recorded.hash === currentHash;
-      if (!safeToReplace && !options.force) {
+      // Only recover exact package content when the Codex block already matches
+      // the requested install. Never adopt modified skills.
+      const recovered = recoveringCodexInstall && currentHash === sourceHash;
+      if (!safeToReplace && !recovered && !options.force) {
         throw new Error(
           `Refusing to overwrite unmanaged or modified skill ${destination}; pass --force to replace it.`,
         );
@@ -303,7 +306,9 @@ function withoutManagedBlock(content, block) {
 function planCodexMcp(paths, servers, previousState, options) {
   const content = fs.existsSync(paths.codexConfig) ? fs.readFileSync(paths.codexConfig, "utf8") : "";
   const block = findManagedBlock(content);
-  if (block && block.text !== previousState?.mcp?.block && !options.force) {
+  const nextBlock = Object.keys(servers).length ? renderCodexBlock(servers) : "";
+  const recovering = Boolean(block && block.text === nextBlock);
+  if (block && block.text !== previousState?.mcp?.block && !recovering && !options.force) {
     throw new Error(`Everything Maa MCP block in ${paths.codexConfig} is untracked or was modified; pass --force to replace it.`);
   }
   const unmanaged = withoutManagedBlock(content, block);
@@ -314,9 +319,8 @@ function planCodexMcp(paths, servers, previousState, options) {
     }
   }
 
-  const nextBlock = Object.keys(servers).length ? renderCodexBlock(servers) : "";
   const next = [unmanaged, nextBlock].filter(Boolean).join("\n\n");
-  return { next, nextBlock };
+  return { next, nextBlock, recovering };
 }
 
 function mergeCodexMcp(paths, servers, previousState, options) {
@@ -342,9 +346,10 @@ function install(options, catalog) {
     throw new Error(`State file ${paths.stateFile} belongs to a different target or scope.`);
   }
   const servers = selectedServers(options.profile, catalog);
+  let recoveringCodexInstall = false;
   if (options.target === "claude") planClaudeMcp(paths, servers, previousState, options);
-  else planCodexMcp(paths, servers, previousState, options);
-  const skills = installSkills(paths, previousState, options);
+  else recoveringCodexInstall = planCodexMcp(paths, servers, previousState, options).recovering;
+  const skills = installSkills(paths, previousState, options, recoveringCodexInstall);
   const mcp =
     options.target === "claude"
       ? mergeClaudeMcp(paths, servers, previousState, options)
@@ -495,14 +500,23 @@ function doctor(catalog, integrations) {
       process.platform === "win32" ? "npx.cmd" : "npx",
     ),
   ];
+  const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
+  const cmpNodeSupported = nodeMajor > 22 || (nodeMajor === 22 && nodeMinor >= 13);
+  const npxAvailable = checks.at(-1);
   console.log("Configured integrations:");
   for (const [name, tool] of Object.entries(integrations.tools)) {
     if (tool.mcpServer) {
       const server = catalog.servers[tool.mcpServer];
       console.log(`  [mcp] ${name}: ${server.package}@${server.version}`);
     } else if (tool.cli) {
+      const readiness = name === "create-maa-project"
+        ? (!cmpNodeSupported
+          ? `; not ready: requires Node.js >=22.13 (found ${process.versions.node})`
+          : !npxAvailable ? "; not ready: npx missing"
+            : "; local CLI prerequisites met (runtime resolves on demand)")
+        : "";
       console.log(
-        `  [optional cli] ${name}: ${tool.package}@${tool.version} (${tool.status || "stable"}, ${tool.install || "on-demand"})`,
+        `  [optional cli] ${name}: ${tool.package}@${tool.version} (${tool.status || "stable"}, ${tool.install || "on-demand"}${readiness})`,
       );
     } else if (tool.package) {
       console.log(

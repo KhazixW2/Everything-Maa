@@ -2,9 +2,9 @@
 maa-pipeline-generate ROI Sweep 测试工具。
 
 用法:
-    python generate_sweep.py <target_text> <box> [expands]
-    python generate_sweep.py "角色" "46,1248,50,30"
-    python generate_sweep.py "角色" "46,1248,50,30" 0,5,10,15,20,25,30,50,100
+    python generate_sweep.py <target_text> <box> [expands] --screen-width W --screen-height H
+    python generate_sweep.py "角色" "46,1248,50,30" --screen-width 720 --screen-height 1280
+    python generate_sweep.py "角色" "46,1248,50,30" 0,5,10,15,20,25,30,50,100 --screen-width 720 --screen-height 1280
 
 输出:
     在 generate_sweep/<text>_<expands>.json 生成测试 pipeline
@@ -12,6 +12,7 @@ maa-pipeline-generate ROI Sweep 测试工具。
     然后用 run_pipeline 逐个测试（手动）
 """
 
+import argparse
 import os
 import re
 import sys
@@ -20,28 +21,41 @@ from pathlib import Path
 
 from project_paths import find_project_root
 
-# 默认基准分辨率
-DEFAULT_SCREEN_W, DEFAULT_SCREEN_H = 720, 1280
 
-def get_screen_size(width: int | None, height: int | None) -> tuple[int, int]:
+def get_screen_size(width: int | None, height: int | None) -> tuple[int, int] | None:
+    """Read a positive explicit size (CLI > SCREEN_SIZE > split env), or None."""
+
+    def validate(w: int, h: int) -> tuple[int, int]:
+        if type(w) is not int or type(h) is not int or w <= 0 or h <= 0:
+            raise ValueError("屏幕宽高必须为正整数")
+        return w, h
+
     if width is not None or height is not None:
         if width is None or height is None:
             raise ValueError("必须同时提供 --screen-width 和 --screen-height")
-        return width, height
+        return validate(width, height)
 
     env_size = os.getenv("SCREEN_SIZE")
-    if env_size:
-        parts = env_size.lower().split("x")
-        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
-            return int(parts[0]), int(parts[1])
+    if env_size is not None:
+        parts = env_size.lower().strip().split("x")
+        if len(parts) != 2:
+            raise ValueError("SCREEN_SIZE 必须为 WxH 格式，宽高均为正整数")
+        try:
+            return validate(int(parts[0]), int(parts[1]))
+        except ValueError as exc:
+            raise ValueError("SCREEN_SIZE 必须为 WxH 格式，宽高均为正整数") from exc
 
     env_w = os.getenv("SCREEN_WIDTH")
     env_h = os.getenv("SCREEN_HEIGHT")
-    if env_w and env_h and env_w.isdigit() and env_h.isdigit():
-        return int(env_w), int(env_h)
+    if env_w is not None or env_h is not None:
+        if env_w is None or env_h is None:
+            raise ValueError("必须同时设置 SCREEN_WIDTH 和 SCREEN_HEIGHT")
+        try:
+            return validate(int(env_w), int(env_h))
+        except ValueError as exc:
+            raise ValueError("SCREEN_WIDTH 和 SCREEN_HEIGHT 必须为正整数") from exc
 
-    return DEFAULT_SCREEN_W, DEFAULT_SCREEN_H
-
+    return None
 
 def sanitize_filename(name: str) -> str:
     safe = re.sub(r"[\\/]+", "_", name)
@@ -62,17 +76,18 @@ def parse_box(arg: str) -> tuple[int, int, int, int]:
     return tuple(parts)
 
 
-def compute_roi(box: tuple[int, int, int, int], expand: int, screen_w: int, screen_h: int) -> list[int]:
-    """计算扩大后的 ROI，限制不超出屏幕边界；宽高非法时回退到原始 box。"""
+def compute_roi(box, expand, screen_w: int, screen_h: int) -> list[int]:
+    """Expand the observed box and clamp all four edges to controller bounds."""
     x, y, w, h = box
-    roi_x = max(0, x - expand)
-    roi_y = max(0, y - expand)
-    roi_w = min(screen_w - roi_x, w + 2 * expand)
-    roi_h = min(screen_h - roi_y, h + 2 * expand)
-    if roi_w <= 0 or roi_h <= 0:
-        return [x, y, w, h]
-    return [roi_x, roi_y, roi_w, roi_h]
-
+    if screen_w <= 0 or screen_h <= 0 or w <= 0 or h <= 0 or expand < 0:
+        raise ValueError("屏幕尺寸和 box 宽高必须为正数，expand 不能为负数")
+    if x >= screen_w or y >= screen_h or x + w <= 0 or y + h <= 0:
+        raise ValueError("box 不在当前 controller 坐标范围内，请确认基准尺寸")
+    left = max(0, x - expand)
+    top = max(0, y - expand)
+    right = min(screen_w, x + w + expand)
+    bottom = min(screen_h, y + h + expand)
+    return [left, top, right - left, bottom - top]
 
 def make_sweep_pipeline(
     target_text: str,
@@ -101,14 +116,33 @@ def make_sweep_pipeline(
 
 
 def main():
-    if len(sys.argv) < 3:
-        print(__doc__)
-        sys.exit(1)
+    parser = argparse.ArgumentParser(description="生成多个 ROI expand 变体用于实机识别测试")
+    parser.add_argument("target_text")
+    parser.add_argument("box")
+    parser.add_argument("expands", nargs="?", default="0,5,10,15,20,25,30,50,100")
+    parser.add_argument("--screen-width", type=int, default=None)
+    parser.add_argument("--screen-height", type=int, default=None)
+    args = parser.parse_args()
 
-    target_text = sys.argv[1]
-    box = parse_box(sys.argv[2])
-    expands = parse_expands(sys.argv[3]) if len(sys.argv) > 3 else [0, 5, 10, 15, 20, 25, 30, 50, 100]
-    screen_w, screen_h = get_screen_size(None, None)
+    target_text = args.target_text
+    try:
+        box = parse_box(args.box)
+        expands = parse_expands(args.expands)
+        size = get_screen_size(args.screen_width, args.screen_height)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if size is None:
+        parser.error(
+            "必须用 --screen-width/--screen-height 或 SCREEN_SIZE / SCREEN_WIDTH + SCREEN_HEIGHT 提供当前基准尺寸；"
+            "不要在横竖屏未知时假设 720x1280"
+        )
+    screen_w, screen_h = size
+    # Validate every ROI before creating the output directory or touching files.
+    try:
+        for expand in expands:
+            compute_roi(box, expand, screen_w, screen_h)
+    except ValueError as exc:
+        parser.error(str(exc))
     PROJECT_ROOT = find_project_root()
 
     safe_target_text = sanitize_filename(target_text)

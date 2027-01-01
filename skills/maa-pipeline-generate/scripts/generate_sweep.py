@@ -7,16 +7,18 @@ maa-pipeline-generate ROI Sweep 测试工具。
     python generate_sweep.py "角色" "46,1248,50,30" 0,5,10,15,20,25,30,50,100 --screen-width 720 --screen-height 1280
 
 输出:
-    在 generate_sweep/<text>_<expands>.json 生成测试 pipeline
+    在 generate_sweep/sweep_<text>_<fingerprint>.json 生成测试 pipeline
     打印每条 expand 的 ROI 范围
     然后用 run_pipeline 逐个测试（手动）
 """
 
 import argparse
+import hashlib
 import os
 import re
 import sys
 import json
+import tempfile
 from pathlib import Path
 
 from project_paths import find_project_root
@@ -61,6 +63,15 @@ def sanitize_filename(name: str) -> str:
     safe = re.sub(r"[\\/]+", "_", name)
     safe = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff _\-]+", "_", safe)
     return safe.strip("_ ") or "target_text"
+
+
+def sweep_filename(target_text: str, box: tuple[int, int, int, int],
+                   expands: list[int], screen_w: int, screen_h: int) -> str:
+    """Use unsanitized input for identity; the bounded readable prefix is only a hint."""
+    identity = json.dumps([target_text, box, [screen_w, screen_h], expands],
+                          ensure_ascii=True, separators=(",", ":"))
+    fingerprint = hashlib.sha256(identity.encode("ascii")).hexdigest()
+    return f"sweep_{sanitize_filename(target_text)[:24]}_{fingerprint}.json"
 
 
 def parse_expands(arg: str) -> list[int]:
@@ -110,8 +121,19 @@ def make_sweep_pipeline(
             "post_delay": 100,
             "timeout": 2000,
         }
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(nodes, f, ensure_ascii=False, indent=2)
+    # Publish only a complete JSON document, preserving the previous same-input
+    # artifact if serialization or replacement fails. Close before replace on Windows.
+    path = Path(output_path)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".sweep-", suffix=".tmp", delete=False) as f:
+            temp_path = Path(f.name)
+            json.dump(nodes, f, ensure_ascii=False, indent=2)
+        os.replace(temp_path, path)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
     return nodes
 
 
@@ -145,11 +167,9 @@ def main():
         parser.error(str(exc))
     PROJECT_ROOT = find_project_root()
 
-    safe_target_text = sanitize_filename(target_text)
-    expand_suffix = "_".join(str(v) for v in expands)
     output_dir = PROJECT_ROOT / "generate_sweep"
     output_dir.mkdir(exist_ok=True)
-    output_path = output_dir / f"{safe_target_text}_{expand_suffix}.json"
+    output_path = output_dir / sweep_filename(target_text, box, expands, screen_w, screen_h)
 
     nodes = make_sweep_pipeline(target_text, box, expands, str(output_path), screen_w, screen_h)
 
@@ -165,7 +185,9 @@ def main():
     print()
     print("=" * 60)
     print("下一步: 用 run_pipeline 逐个测试 (action: DoNothing)")
-    print(f"  run_pipeline(pipeline_path='{output_path}', entry='Sweep_{target_text}_e20', ...)")
+    sample_expand = 20 if 20 in expands else expands[0]
+    sample_entry = f"Sweep_{target_text}_e{sample_expand}"
+    print(f"  run_pipeline(pipeline_path={str(output_path)!r}, entry={sample_entry!r}, ...)")
     print()
     print("测试后选最佳 expand, 然后从项目根目录运行:")
     generate_node = Path(__file__).resolve().with_name("generate_node.py")

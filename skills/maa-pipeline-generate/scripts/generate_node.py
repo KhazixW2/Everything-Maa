@@ -248,6 +248,8 @@ def main():
     print(f"\n=== Step 2: OCR 找 '{args.target_text}' ===")
     box, score = find_target_box(ctrl, args.target_text)
     if derived_size:
+        # Independent captures detect observable changes, not same-frame identity.
+        # Explicit dimensions skip this best-effort guard by design.
         latest_size = controller_screen_size(ctrl)
         if latest_size != (screen_w, screen_h):
             raise RuntimeError(

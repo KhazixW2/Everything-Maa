@@ -26,7 +26,7 @@ Pipeline 由 Node 组成。本 skill 针对**OCR 文本识别节点**，按 Pipe
 
 ## MCP 工具绑定
 
-依赖 `maa-mcp` MCP 服务。
+依赖 `maa-mcp` MCP 服务。自动推导基准尺寸需要支持 `screencap(include_metadata=True)` 的版本（已核对 v1.3.1）；旧版本请显式传入坐标尺寸。
 
 | 工具 | 说明 |
 |------|------|
@@ -47,6 +47,7 @@ Pipeline 由 Node 组成。本 skill 针对**OCR 文本识别节点**，按 Pipe
 | `expand_offset` | ❌ | `20` | ROI 扩边像素（**推荐先用 sweep 找最佳**） |
 | `post_delay` | ❌ | `500` | |
 | `timeout` | ❌ | `2000` | |
+| `screen_width` / `screen_height` | ❌ | controller metadata | 优先 CLI 两个正整数参数，其次 `SCREEN_SIZE`，再其次 `SCREEN_WIDTH` + `SCREEN_HEIGHT`；否则只用 screencap metadata 的 `coordinate_size` 并在 OCR 前后校验 |
 | `overwrite` | ❌ | `False` | 节点名冲突时是否覆盖 |
 
 ## 3 步工作流（伪代码）
@@ -60,6 +61,12 @@ controller_id = connect_adb_device(find_adb_device_list()[0])
 from maa_mcp.vision import ocr
 from maa_mcp.download import check_and_download_ocr
 
+# 下列 helper 见 scripts/generate_node.py。
+# 显式尺寸必须和 OCR box 同一坐标系；否则取 OCR 前的 controller coordinate_size。
+# image_size 可能已被裁剪或缩放，不能用于 ROI。缺失尺寸时停止，不猜测。
+explicit_size = get_screen_size(screen_width, screen_height)
+SCREEN_W, SCREEN_H = explicit_size or controller_screen_size(controller_id)
+
 ocr_results = ocr(controller_id)
 if isinstance(ocr_results, str) and "OCR 模型文件不存在" in ocr_results:
     check_and_download_ocr()
@@ -69,16 +76,9 @@ matched = [r for r in ocr_results if target_text in (r.text if hasattr(r, "text"
 best = max(matched, key=lambda r: r.score if hasattr(r, "score") else r["score"])
 box = best.box if hasattr(best, "box") else best["box"]
 
-# 扩大 ROI（720p 硬编码 + 4 边裁剪）
-SCREEN_W, SCREEN_H = 720, 1280
-x, y, w, h = box
-E = expand_offset
-roi = [
-    max(0, x - E),
-    max(0, y - E),
-    min(SCREEN_W - max(0, x - E), w + 2 * E),
-    min(SCREEN_H - max(0, y - E), h + 2 * E),
-]
+if explicit_size is None and controller_screen_size(controller_id) != (SCREEN_W, SCREEN_H):
+    raise RuntimeError("OCR 前后屏幕尺寸变化，请恢复目标画面后重试")
+roi = compute_roi(box, expand_offset, SCREEN_W, SCREEN_H)
 
 # === Step 3: 合并到目标 pipeline ===
 from maa_mcp.pipeline_tools import load_pipeline, save_pipeline
@@ -127,9 +127,11 @@ save_pipeline(
 ### 步骤 1: Sweep 找最佳 expand
 
 ```bash
-# 生成多个 expand 变体的测试 pipeline
-python "<skill-dir>/scripts/generate_sweep.py" "角色" "46,1248,50,30" 0,5,10,15,20,25,30
+# 生成多个 expand 变体的测试 pipeline；尺寸必须与提供 box 的坐标系一致。
+python "<skill-dir>/scripts/generate_sweep.py" "角色" "46,1248,50,30" 0,5,10,15,20,25,30 --screen-width 720 --screen-height 1280
 ```
+
+Sweep 是离线生成：不连接设备，必须显式给出 box 所属坐标宽高（或环境变量），尺寸缺失、非法或 box 完全越界时不写文件。
 
 然后用 `run_pipeline` 逐个测试每个 `Sweep_<text>_eN` 节点，**用目标项目自己的安全返回节点**恢复页面（详见 [maa-pipeline-testing](../maa-pipeline-testing/SKILL.md)）。记录成功的 expand 值（score ≥ 0.99 为佳）。
 
@@ -151,8 +153,8 @@ python "<skill-dir>/scripts/generate_node.py" "角色" UI_RoleListPage resource/
 - 对会消耗资源或改变账号状态的节点，默认生成 `DoNothing` 或单独验证节点；只有用户明确要执行时才生成直接点击确认。
 - 如果需要 Python，先决定是 CustomAction 还是 CustomRecognition：动作/控制流用 CustomAction；识别后处理和动态 box 返回用 CustomRecognition。
 
-1. **`ocr()` 自动截图**：MaaMCP 的 `ocr()` 工具会自行获取当前画面，调用前不要重复 `screencap()`；如果换了 MCP provider，先读该工具的参数说明确认截图语义。
-2. **ROI 不是越大越好**：默认 `expand=75` 会失败（OCR 把"角色"拆成"电"+"色"）。多数节点 sweet spot 是 `expand=20-30`。
+1. **`ocr()` 自动截图**：无需为了 OCR 重复截图；自动推导基准尺寸是例外，需单独在 OCR 前后读 `screencap(include_metadata=True)` 的 `coordinate_size`；显式尺寸无需这两次查询。更换 MCP provider 时先确认工具接口。
+2. **ROI 不是越大越好**：旧的 `expand=75` 经验值会让 OCR 把"角色"拆成"电"+"色"；当前工具默认 `expand=20`。多数节点 sweet spot 是 `expand=20-30`。
 3. **特殊节点需要小 ROI**："城堡" expand≥20 全失败，**只接受 0-15**（上方有图标 M/3.9m/1077/👍 干扰）。
 4. **`expected` 必须匹配当前资源实际显示文本**：在 MaaGumballs 中文资源里 `["角色"]` 正确、`["Role"]` 找不到；跨语言项目要按目标资源/locale 写实际 OCR 文本或项目约定的 i18n 形式。
 5. **OCR 非确定性**：同一 ROI 不同次结果可能不同，`timeout: 2000` 期间会重试。

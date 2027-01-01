@@ -383,7 +383,11 @@ def test_sweep_cli_real_subprocess_landscape(tmp_path, source):
         env["SCREEN_SIZE"] = "1280x720"
     else:
         env["SCREEN_WIDTH"], env["SCREEN_HEIGHT"] = "1280", "720"
-    subprocess.run(args,cwd=tmp_path,env=env,check=True,capture_output=True)
+    # Exercise a redirected legacy Windows code page on every CI platform.
+    env["PYTHONIOENCODING"] = "cp1252"
+    result = subprocess.run(args, cwd=tmp_path, env=env, capture_output=True)
+    assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
+    assert "目标" in result.stdout.decode("utf-8")
     file, = (tmp_path / "generate_sweep").glob("*.json")
     node = json.loads(file.read_text(encoding="utf-8"))["Sweep_目标_e10"]
     assert node["roi"] == [700,300,100,50]

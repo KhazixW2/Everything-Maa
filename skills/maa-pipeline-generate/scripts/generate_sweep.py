@@ -173,4 +173,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # CLI output includes OCR text and paths; pipes on Windows may use a
+    # legacy code page that cannot encode them (even after JSON is written).
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     main()

@@ -431,3 +431,78 @@ def test_generate_node_cli_invalid_dimensions_fail_before_connect(monkeypatch, t
         module.main()
     assert exc_info.value.code == 2
     assert not path.exists()
+
+
+def run_sweep_subprocess(project, text, box, expands, width, height):
+    env = os.environ.copy()
+    for key in ("SCREEN_SIZE", "SCREEN_WIDTH", "SCREEN_HEIGHT", "MAAHUB_ROOT", "PROJECT_ROOT"):
+        env.pop(key, None)
+    env["PYTHONIOENCODING"] = "cp1252"
+    return subprocess.run(
+        [sys.executable, str(SCRIPT_DIR / "generate_sweep.py"), text, box, expands,
+         "--screen-width", str(width), "--screen-height", str(height)],
+        cwd=project, env=env, capture_output=True,
+    )
+
+
+@pytest.mark.parametrize("second", [
+    ("角色?A", "690,310,80,30", "10", 1280, 720),  # same sanitized text
+    ("角色/A", "700,310,80,30", "10", 1280, 720),  # different box
+    ("角色/A", "690,310,80,30", "10", 720, 1280),  # different dimensions
+    ("角色/A", "690,310,80,30", "10,5", 1280, 720),  # different expands
+])
+def test_sweep_distinct_inputs_keep_independent_output_and_real_entry(tmp_path, second):
+    (tmp_path / "interface.json").write_text("{}", encoding="utf-8")
+    first = ("角色/A", "690,310,80,30", "10", 1280, 720)
+    result = run_sweep_subprocess(tmp_path, *first)
+    assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
+    path, = (tmp_path / "generate_sweep").glob("*.json")
+    previous = path.read_bytes()
+    assert "entry='Sweep_角色/A_e10'" in result.stdout.decode("utf-8")
+    assert json.loads(previous)["Sweep_角色/A_e10"]["roi"] == [680, 300, 100, 50]
+    result = run_sweep_subprocess(tmp_path, *second)
+    assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
+    paths = list((tmp_path / "generate_sweep").glob("*.json"))
+    assert len(paths) == 2
+    assert path.read_bytes() == previous
+    other = next(p for p in paths if p != path)
+    nodes = json.loads(other.read_text(encoding="utf-8"))
+    assert nodes[f"Sweep_{second[0]}_e10"]["expected"] == [second[0]]
+    if second[3] == 720:
+        assert nodes[f"Sweep_{second[0]}_e10"]["roi"] == [680, 300, 40, 50]
+    # Same input uses the same deterministic path, while invalid input never writes.
+    result = run_sweep_subprocess(tmp_path, *first)
+    assert result.returncode == 0
+    assert sorted((tmp_path / "generate_sweep").glob("*")) == sorted(paths)
+    assert path.read_bytes() == previous
+    for invalid in [("角色/A", "900,310,80,30", "10", 720, 1280),
+                    ("角色/A", "690,310,80,30", "-1", 1280, 720),
+                    ("角色/A", "690,310,80,30", "10", 0, 720),
+                    ("角色/A", "690,310,80,30", "10,", 1280, 720)]:
+        before = {p: p.read_bytes() for p in paths}
+        result = run_sweep_subprocess(tmp_path, *invalid)
+        assert result.returncode == 2
+        assert {p: p.read_bytes() for p in (tmp_path / "generate_sweep").glob("*")} == before
+
+
+@pytest.mark.parametrize("failure", ["serialize", "replace"])
+def test_sweep_atomic_write_failure_preserves_existing_output(tmp_path, monkeypatch, failure):
+    module = load_module("test_sweep_atomic", SCRIPT_DIR / "generate_sweep.py")
+    output = tmp_path / "sweep.json"
+    output.write_text('{"old": true}', encoding="utf-8")
+    if failure == "serialize":
+        def fail_dump(nodes, stream, **kwargs):
+            stream.write('{"partial":')
+            raise OSError("simulated disk write failure")
+        monkeypatch.setattr(module.json, "dump", fail_dump)
+    else:
+        def fail_replace(source, destination):
+            assert Path(source).parent == output.parent
+            assert Path(destination) == output
+            assert json.loads(Path(source).read_text(encoding="utf-8"))
+            raise OSError("simulated replace failure")
+        monkeypatch.setattr(module.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="simulated"):
+        module.make_sweep_pipeline("目标", (10, 20, 30, 40), [10], str(output), 1280, 720)
+    assert output.read_text(encoding="utf-8") == '{"old": true}'
+    assert list(tmp_path.iterdir()) == [output]

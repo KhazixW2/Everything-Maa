@@ -66,6 +66,10 @@ jobs:
           echo "filename=$filename" >> "$GITHUB_OUTPUT"
           echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
           echo "$filename $integrity"
+      - name: Rehearse npm publish without credentials
+        env:
+          FILENAME: ${{ steps.pack.outputs.filename }}
+        run: npm publish "./artifact/$FILENAME" --ignore-scripts --dry-run
       - name: Fetch pinned OCR fixture
         shell: bash
         run: |
@@ -135,7 +139,7 @@ jobs:
         if: steps.preflight.outputs.published != 'true'
         env:
           FILENAME: ${{ needs.verify.outputs.filename }}
-        run: npm publish "artifact/$FILENAME" --ignore-scripts
+        run: npm publish "./artifact/$FILENAME" --ignore-scripts
       - name: Confirm npm published the tested bytes
         env:
           VERSION: ${{ needs.verify.outputs.version }}

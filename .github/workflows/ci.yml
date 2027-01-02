@@ -52,3 +52,43 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run release:check
+
+  artifact-smoke:
+    if: github.event_name == 'pull_request' || github.ref_name == 'main'
+    name: Installed artifact / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - shell: bash
+        run: |
+          mkdir -p artifact
+          npm pack --ignore-scripts --pack-destination artifact
+      - name: Fetch pinned OCR fixture
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 180 \
+            https://download.maafw.xyz/MaaCommonAssets/OCR/ppocr_v5/ppocr_v5-zh_cn.zip \
+            --output "$RUNNER_TEMP/maamcp-ocr.zip"
+      - name: Smoke installed npm artifact with both MaaMCP versions
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          npm run smoke:artifact -- "artifact/everything-maa-$version.tgz" "$RUNNER_TEMP/maamcp-ocr.zip"

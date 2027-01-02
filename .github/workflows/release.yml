@@ -7,16 +7,31 @@ on:
       - "v*"
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
-  verify-and-publish:
+  verify:
+    name: Verify and pack exact release artifact
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      filename: ${{ steps.pack.outputs.filename }}
+      integrity: ${{ steps.pack.outputs.integrity }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm exact release source
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "${GITHUB_SHA}^{commit}")"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$(git rev-parse "refs/tags/${GITHUB_REF_NAME}^{commit}")" = "$(git rev-parse HEAD)"
+            git merge-base --is-ancestor HEAD origin/main
+          fi
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -26,8 +41,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-          registry-url: "https://registry.npmjs.org"
-          package-manager-cache: false
+          cache: npm
       - run: npm ci
       - run: uv sync --locked --python "3.12"
       - run: uv run --no-sync python scripts/validate_skills.py
@@ -39,28 +53,134 @@ jobs:
       - name: Check tag and release contract
         if: github.ref_type == 'tag'
         run: npm run release:check -- --tag "$GITHUB_REF_NAME"
-      - name: Check whether this version is already on npm
-        if: github.ref_type == 'tag'
-        id: npm-version
+      - name: Build tarball once and record integrity
+        id: pack
         shell: bash
         run: |
+          mkdir -p artifact
+          npm pack --ignore-scripts --pack-destination artifact
           version=$(node -p "require('./package.json').version")
-          if npm view "everything-maa@$version" version >/dev/null 2>&1; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "published=false" >> "$GITHUB_OUTPUT"
-          fi
-      - run: npm pack --ignore-scripts
+          filename="everything-maa-$version.tgz"
+          integrity=$(node -e 'const fs=require("node:fs"), c=require("node:crypto"); console.log("sha512-"+c.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"))' "artifact/$filename")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "filename=$filename" >> "$GITHUB_OUTPUT"
+          echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
+          echo "$filename $integrity"
+      - name: Fetch pinned OCR fixture
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 180 \
+            https://download.maafw.xyz/MaaCommonAssets/OCR/ppocr_v5/ppocr_v5-zh_cn.zip \
+            --output "$RUNNER_TEMP/maamcp-ocr.zip"
+      - name: Smoke the actual release tarball with both MaaMCP versions
+        env:
+          FILENAME: ${{ steps.pack.outputs.filename }}
+        run: npm run smoke:artifact -- "artifact/$FILENAME" "$RUNNER_TEMP/maamcp-ocr.zip"
       - uses: actions/upload-artifact@v7
         with:
           name: npm-package
-          path: everything-maa-*.tgz
+          path: artifact/${{ steps.pack.outputs.filename }}
           if-no-files-found: error
+
+  publish:
+    name: Publish tested tarball to npm
+    needs: verify
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: npm-package
+          path: artifact
+      - name: Verify exact bytes and check existing npm version
+        id: preflight
+        env:
+          FILENAME: ${{ needs.verify.outputs.filename }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          INTEGRITY: ${{ needs.verify.outputs.integrity }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          import {createHash} from "node:crypto";
+          const {FILENAME, VERSION, INTEGRITY, GITHUB_OUTPUT} = process.env;
+          if (FILENAME !== `everything-maa-${VERSION}.tgz` || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(VERSION)) {
+            throw new Error("Invalid artifact name/version");
+          }
+          const actual = "sha512-" + createHash("sha512").update(fs.readFileSync("artifact/" + FILENAME)).digest("base64");
+          if (actual !== INTEGRITY) throw new Error("Artifact hash mismatch");
+          const r = await fetch("https://registry.npmjs.org/everything-maa/" + encodeURIComponent(VERSION),
+            {headers: {"Cache-Control": "no-cache"}, signal: AbortSignal.timeout(30_000)});
+          if (r.status === 404) {
+            fs.appendFileSync(GITHUB_OUTPUT, "published=false\n");
+          } else {
+            if (!r.ok) throw new Error("npm preflight failed: HTTP " + r.status);
+            const data = await r.json();
+            if (data.version !== VERSION || data.dist?.integrity !== INTEGRITY) {
+              throw new Error("This npm version already exists with different bytes; refusing to overwrite");
+            }
+            fs.appendFileSync(GITHUB_OUTPUT, "published=true\n");
+          }
+          JS
       - name: Publish to npm with trusted publishing
-        if: github.ref_type == 'tag' && steps.npm-version.outputs.published != 'true'
-        run: npm publish
+        if: steps.preflight.outputs.published != 'true'
+        env:
+          FILENAME: ${{ needs.verify.outputs.filename }}
+        run: npm publish "artifact/$FILENAME" --ignore-scripts
+      - name: Confirm npm published the tested bytes
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          INTEGRITY: ${{ needs.verify.outputs.integrity }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          const {VERSION, INTEGRITY} = process.env;
+          for (let i = 0; i < 10; i++) {
+            const result = await fetch("https://registry.npmjs.org/everything-maa/" + encodeURIComponent(VERSION),
+              {headers: {"Cache-Control": "no-cache"}, signal: AbortSignal.timeout(15_000)}).catch(() => null);
+            if (result?.ok) {
+              const data = await result.json();
+              if (data.version !== VERSION || data.dist?.integrity !== INTEGRITY) throw new Error("npm published bytes mismatch");
+              console.log("Verified npm " + VERSION + " " + INTEGRITY);
+              process.exit(0);
+            }
+            await new Promise(resolve => setTimeout(resolve, 5000));
+          }
+          throw new Error("npm version was not visible after publish");
+          JS
+
+  github-release:
+    name: Create GitHub Release after npm
+    needs: [verify, publish]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v7
+        with:
+          name: npm-package
+          path: artifact
+      - name: Verify tested tarball
+        env:
+          FILENAME: ${{ needs.verify.outputs.filename }}
+          INTEGRITY: ${{ needs.verify.outputs.integrity }}
+        run: |
+          test "$(node -e 'const fs=require("node:fs"), c=require("node:crypto"); console.log("sha512-"+c.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"))' "artifact/$FILENAME")" = "$INTEGRITY"
       - name: Create GitHub Release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" everything-maa-*.tgz --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+          FILENAME: ${{ needs.verify.outputs.filename }}
+        run: gh release create "$GITHUB_REF_NAME" "artifact/$FILENAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$GITHUB_REF_NAME"

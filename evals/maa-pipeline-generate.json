@@ -21,6 +21,13 @@
       "prompt": "新活动的界面我没看过，你先把这一串节点的 ROI 和 expected 都生成出来，之后我再对着改。",
       "expected_output": "不凭猜测生成 ROI 与 expected：先回到 $maa-workflow-build 的 EXPLORE 阶段，用 ocr()/screencap 实测每个页面拿到文本与 box，再据此生成节点；说明 ocr() 已包含截图不必先调 screencap，ROI 由实测 box 扩边得到，expected 必须是当前资源实际显示的文案。",
       "files": []
+    },
+    {
+      "id": 4,
+      "eval_name": "respect-dynamic-controller-size",
+      "prompt": "帮我在横屏 16:10 的游戏里生成文字的 ROI，再离线 sweep 一下。默认用 720×1280 可以吗？",
+      "expected_output": "不要硬编码 720×1280。明确 ROI 使用 controller 的 coordinate_size 而非 image_size；优先使用 MaaMCP v1.4.0 OCR 同帧 metadata；v1.3.1 才保留前后尽力校验，尺寸变化或缺失就停止重试或提供显式正确宽高；离线 sweep 必须传真实宽高或设置环境变量，不猜测；检查四边裁剪和正整数尺寸。",
+      "files": []
     }
   ]
 }

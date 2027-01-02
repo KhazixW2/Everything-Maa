@@ -4,6 +4,19 @@ All notable changes to Everything Maa will be documented in this file. The proje
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-02
+
+### Fixed
+
+- Derive OCR-generated ROIs from the full controller frame's actual dimensions instead of assuming portrait orientation; with MaaMCP 1.4.0 use the same recognition frame's metadata, while retaining the older provider's best-effort size guard and explicit dimensions.
+- Prevent Sweep artifact collisions across text, box, dimensions and expand sets; write distinct artifacts atomically and print an actual generated entry.
+- Write generated nodes directly into the selected project's declared pipeline directory using validated local JSON/JSONC parsing and atomic replacement; never report a successful write after a failed update. Keep MaaMCP's application-data path boundary intact.
+
+### Testing
+
+- Smoke-test the exact packed npm artifact, including real Claude/Codex upgrades, released MaaMCP 1.3.1/1.4.0, native OCR on synthetic landscape frames, and new/existing project writes; reject duplicate nodes and out-of-project destinations.
+- Publish the exact npm tarball only after validation and compare the registry integrity to the tested bytes.
+
 ## [0.2.1] - 2026-12-26
 
 ### Changed

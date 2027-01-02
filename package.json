@@ -1,6 +1,6 @@
 {
   "name": "everything-maa",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "为 Claude Code 与 Codex 安装 MaaFramework 生命周期 skills 和版本化 MCP profiles。",
   "type": "module",
   "bin": {
@@ -37,7 +37,8 @@
     "smoke:maafw-cli": "node scripts/smoke-maafw-cli.mjs",
     "smoke:create-project": "node scripts/smoke-create-maa-project.mjs",
     "test": "node --test tests/node/cli.test.mjs",
-    "test:node": "node --test tests/node/cli.test.mjs"
+    "test:node": "node --test tests/node/cli.test.mjs",
+    "smoke:artifact": "node scripts/smoke-installed-package.mjs"
   },
   "engines": {
     "node": ">=18"

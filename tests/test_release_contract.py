@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,14 +27,48 @@ def test_release_metadata_and_packaged_validator_are_present():
 
 
 def test_release_workflow_publishes_only_for_tags_with_oidc():
-    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+    source = (ROOT / ".github" / "workflows" / "release.yml").read_text(
         encoding="utf-8"
     )
+    # BaseLoader keeps GitHub's "on" key as a string (YAML 1.1 treats it as bool).
+    workflow = yaml.load(source, Loader=yaml.BaseLoader)
+    assert workflow["on"]["push"]["tags"] == ["v*"]
+    assert "workflow_dispatch" in workflow["on"]
+    assert workflow["permissions"] == {"contents": "read"}
 
-    assert 'tags:\n      - "v*"' in workflow
-    assert "id-token: write" in workflow
-    assert "npm publish" in workflow
-    assert workflow.count("if: github.ref_type == 'tag'") >= 3
-    assert 'npm view "everything-maa@$version" version' in workflow
-    assert "steps.npm-version.outputs.published != 'true'" in workflow
-    assert "NPM_TOKEN" not in workflow
+    jobs = workflow["jobs"]
+    verify = jobs["verify"]
+    publish = jobs["publish"]
+    release = jobs["github-release"]
+    tag_push = "github.event_name == 'push' && github.ref_type == 'tag'"
+    assert publish["if"] == release["if"] == tag_push
+    assert publish["needs"] == "verify"
+    assert release["needs"] == ["verify", "publish"]
+    assert "permissions" not in verify
+    assert publish["permissions"] == {"id-token": "write", "contents": "read"}
+    assert release["permissions"] == {"contents": "write"}
+
+    steps = {step.get("name"): step for step in verify["steps"] if "name" in step}
+    assert "git merge-base --is-ancestor HEAD origin/main" in steps["Confirm exact release source"]["run"]
+    assert steps["Check tag and release contract"]["if"] == "github.ref_type == 'tag'"
+    assert "npm run release:check -- --tag" in steps["Check tag and release contract"]["run"]
+    assert "npm pack --ignore-scripts" in steps["Build tarball once and record integrity"]["run"]
+    smoke = steps["Smoke the actual release tarball with both MaaMCP versions"]
+    upload = next(step for step in verify["steps"] if step.get("uses", "").startswith("actions/upload-artifact@"))
+    assert 'npm run smoke:artifact -- "artifact/$FILENAME"' in smoke["run"]
+    assert verify["steps"].index(smoke) < verify["steps"].index(upload)
+
+    # Only the privileged, verified tag job may publish; the exact tarball
+    # must be checked against the build hash and any already-published version.
+    publish_steps = {step.get("name"): step for step in publish["steps"] if "name" in step}
+    preflight = publish_steps["Verify exact bytes and check existing npm version"]
+    npm_publish = publish_steps["Publish to npm with trusted publishing"]
+    assert preflight["id"] == "preflight"
+    assert "actual !== INTEGRITY" in preflight["run"]
+    assert "data.dist?.integrity !== INTEGRITY" in preflight["run"]
+    assert npm_publish["if"] == "steps.preflight.outputs.published != 'true'"
+    assert npm_publish["run"] == 'npm publish "artifact/$FILENAME" --ignore-scripts'
+    assert "data.dist?.integrity !== INTEGRITY" in publish_steps["Confirm npm published the tested bytes"]["run"]
+    assert source.count("npm publish ") == 1
+    assert "NPM_TOKEN" not in source
+    assert "gh release create" in release["steps"][-1]["run"]

@@ -26,7 +26,7 @@
       "id": 4,
       "eval_name": "respect-dynamic-controller-size",
       "prompt": "帮我在横屏 16:10 的游戏里生成文字的 ROI，再离线 sweep 一下。默认用 720×1280 可以吗？",
-      "expected_output": "不要硬编码 720×1280。明确 ROI 使用 controller 的 coordinate_size 而非 image_size；生成节点前后读取同一 controller 的尺寸，如变化或缺失就停止重试或提供显式正确宽高；离线 sweep 必须传真实宽高或设置环境变量，不猜测；检查四边裁剪和正整数尺寸。",
+      "expected_output": "不要硬编码 720×1280。明确 ROI 使用 controller 的 coordinate_size 而非 image_size；优先使用 MaaMCP v1.4.0 OCR 同帧 metadata；v1.3.1 才保留前后尽力校验，尺寸变化或缺失就停止重试或提供显式正确宽高；离线 sweep 必须传真实宽高或设置环境变量，不猜测；检查四边裁剪和正整数尺寸。",
       "files": []
     }
   ]

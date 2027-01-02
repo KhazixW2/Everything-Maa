@@ -254,6 +254,20 @@ def test_generate_scripts_screen_size(
     assert module.get_screen_size(*dimensions) == expected
 
 
+def install_ocr_provider(monkeypatch, ocr, download=lambda: None):
+    """Inject only external provider boundary; run actual generator acquisition."""
+    maa_mcp = types.ModuleType("maa_mcp")
+    vision = types.ModuleType("maa_mcp.vision")
+    vision.ocr = ocr
+    model = types.ModuleType("maa_mcp.download")
+    model.check_and_download_ocr = download
+    maa_mcp.vision = vision
+    maa_mcp.download = model
+    monkeypatch.setitem(sys.modules, "maa_mcp", maa_mcp)
+    monkeypatch.setitem(sys.modules, "maa_mcp.vision", vision)
+    monkeypatch.setitem(sys.modules, "maa_mcp.download", model)
+
+
 @pytest.mark.parametrize(
     "coordinate_size, box, expected",
     [
@@ -276,11 +290,11 @@ def test_generate_node_cli_uses_controller_coordinate_size(
     def size(ctrl):
         calls.append("size")
         return coordinate_size
-    def ocr(*_):
+    def ocr(controller_id):
         calls.append("ocr")
-        return box, 0.99
+        return [{"text": "目标", "box": box, "score": 0.99}]
     monkeypatch.setattr(module, "controller_screen_size", size)
-    monkeypatch.setattr(module, "find_target_box", ocr)
+    install_ocr_provider(monkeypatch, ocr)
     captured = {}
 
     def capture_pipeline(pipeline_file, node_name, node_config, overwrite):
@@ -315,7 +329,7 @@ def test_generate_node_cli_size_change_or_missing_never_writes(
             raise RuntimeError("无法从 controller metadata 获取基准尺寸")
         return result
     monkeypatch.setattr(module, "controller_screen_size", size)
-    monkeypatch.setattr(module, "find_target_box", lambda *_: ([710,310,80,30], .99))
+    install_ocr_provider(monkeypatch, lambda cid: [{"text": "目标", "box": [710,310,80,30], "score": .99}])
     monkeypatch.setattr(module, "merge_into_pipeline", lambda *_: pytest.fail("unexpected write"))
     with pytest.raises(RuntimeError, match="尺寸"):
         module.main()
@@ -330,7 +344,7 @@ def test_generate_node_cli_explicit_size_skips_metadata(monkeypatch, tmp_path):
     monkeypatch.setattr(module, "resolve_pipeline_path", lambda _: path)
     monkeypatch.setattr(module, "connect_device", lambda: "c")
     monkeypatch.setattr(module, "controller_screen_size", lambda *_: pytest.fail("unexpected metadata query"))
-    monkeypatch.setattr(module, "find_target_box", lambda *_: ([710,310,80,30], .99))
+    install_ocr_provider(monkeypatch, lambda cid: [{"text": "目标", "box": [710,310,80,30], "score": .99}])
     saved = []
     monkeypatch.setattr(module, "merge_into_pipeline", lambda p,n,c,o: saved.append(c) or p)
     module.main()
@@ -415,7 +429,7 @@ def test_generate_node_cli_missing_initial_metadata_never_ocrs_or_writes(monkeyp
     def missing(_):
         raise RuntimeError("无法从 controller metadata 获取基准尺寸")
     monkeypatch.setattr(module, "controller_screen_size", missing)
-    monkeypatch.setattr(module, "find_target_box", lambda *_: pytest.fail("unexpected OCR"))
+    install_ocr_provider(monkeypatch, lambda cid: pytest.fail("unexpected OCR"))
     monkeypatch.setattr(module, "merge_into_pipeline", lambda *_: pytest.fail("unexpected write"))
     with pytest.raises(RuntimeError, match="基准尺寸"):
         module.main()

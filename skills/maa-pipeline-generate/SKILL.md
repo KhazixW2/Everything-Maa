@@ -26,13 +26,13 @@ Pipeline 由 Node 组成。本 skill 针对**OCR 文本识别节点**，按 Pipe
 
 ## MCP 工具绑定
 
-依赖 `maa-mcp` MCP 服务。自动推导基准尺寸需要支持 `screencap(include_metadata=True)` 的版本（已核对 v1.3.1）；旧版本请显式传入坐标尺寸。
+依赖运行本脚本的 Python 环境中的 `maa-mcp` Python 包（与 MCP 服务的 `uvx` 隔离环境可能不同）。建议用同一个解释器执行 `python -m pip install --upgrade "maa-mcp>=1.4.0"`；v1.4.0 的 `ocr(include_metadata=True)` 返回识别结果与该帧完整 controller 尺寸。v1.3.1 兼容路径使用 OCR 前后截图尺寸尽力校验，不能保证同帧；更早不支持截图 metadata 的版本需要显式坐标尺寸。
 
 | 工具 | 说明 |
 |------|------|
 | `find_adb_device_list` / `connect_adb_device` | 连接设备 |
 | `ocr` | **截图 + OCR 一步完成**（内部已调 screencap，外部不要再调） |
-| `load_pipeline` / `save_pipeline` | 读/写 pipeline JSON |
+| 本地项目 writer | 读/写 Interface 声明的项目内 pipeline；不借用 MaaMCP 服务的数据目录权限 |
 | `check_and_download_ocr` | 首次需下载 OCR 模型 |
 | `run_pipeline` | 测试 pipeline 节点 |
 
@@ -47,7 +47,7 @@ Pipeline 由 Node 组成。本 skill 针对**OCR 文本识别节点**，按 Pipe
 | `expand_offset` | ❌ | `20` | ROI 扩边像素（**推荐先用 sweep 找最佳**） |
 | `post_delay` | ❌ | `500` | |
 | `timeout` | ❌ | `2000` | |
-| `screen_width` / `screen_height` | ❌ | controller metadata | 优先 CLI 两个正整数参数，其次 `SCREEN_SIZE`，再其次 `SCREEN_WIDTH` + `SCREEN_HEIGHT`；否则只用 screencap metadata 的 `coordinate_size` 并在 OCR 前后尽力校验（非同一帧保证） |
+| `screen_width` / `screen_height` | ❌ | controller metadata | 优先 CLI 两个正整数参数，其次 `SCREEN_SIZE`，再其次 `SCREEN_WIDTH` + `SCREEN_HEIGHT`；否则优先 OCR 同帧 metadata 的 `coordinate_size`；v1.3.1 仅 OCR 前后独立截图的尽力校验 |
 | `overwrite` | ❌ | `False` | 节点名冲突时是否覆盖 |
 
 ## 3 步工作流（伪代码）
@@ -58,42 +58,16 @@ from maa_mcp.adb import find_adb_device_list, connect_adb_device
 controller_id = connect_adb_device(find_adb_device_list()[0])
 
 # === Step 2: OCR 拿 box + 算 ROI ===
-from maa_mcp.vision import ocr
-from maa_mcp.download import check_and_download_ocr
-
-# 下列 helper 见 scripts/generate_node.py。
-# 显式尺寸必须和 OCR box 同一坐标系；否则取 OCR 前的 controller coordinate_size。
-# image_size 可能已被裁剪或缩放，不能用于 ROI。缺失尺寸时停止，不猜测。
+# helper 来自 scripts/generate_node.py；优先用 v1.4.0 同帧结果，
+# 支持模型缺失重试、显式尺寸优先、v1.3.1 尽力校验。
 explicit_size = get_screen_size(screen_width, screen_height)
-SCREEN_W, SCREEN_H = explicit_size or controller_screen_size(controller_id)
-
-ocr_results = ocr(controller_id)
-if isinstance(ocr_results, str) and "OCR 模型文件不存在" in ocr_results:
-    check_and_download_ocr()
-    ocr_results = ocr(controller_id)
-
-matched = [r for r in ocr_results if target_text in (r.text if hasattr(r, "text") else r["text"])]
-best = max(matched, key=lambda r: r.score if hasattr(r, "score") else r["score"])
-box = best.box if hasattr(best, "box") else best["box"]
-
-# 前后各读一次尺寸只检测可见变化，不能证明 OCR 来自同一帧。
-if explicit_size is None and controller_screen_size(controller_id) != (SCREEN_W, SCREEN_H):
-    raise RuntimeError("OCR 前后屏幕尺寸变化，请恢复目标画面后重试")
+box, score, (SCREEN_W, SCREEN_H) = find_target_box(controller_id, target_text, explicit_size)
 roi = compute_roi(box, expand_offset, SCREEN_W, SCREEN_H)
 
-# === Step 3: 合并到目标 pipeline ===
-from maa_mcp.pipeline_tools import load_pipeline, save_pipeline
-from pathlib import Path
-
-# Read resource[].path from the project's main Interface and resolve the
-# supplied path against that project root before reading or writing it.
-project_root = find_project_root()
+# === Step 3: 合并到目标项目 pipeline ===
+# 解析并校验目标必须在项目根内且属于主 Interface 声明的资源 pipeline 子目录。
 pipeline_path = resolve_pipeline_path(pipeline_file)
-
-existing = load_pipeline(str(pipeline_path)) or {}
-if node_name in existing and not overwrite:
-    raise RuntimeError(f"节点 '{node_name}' 已存在")
-existing[node_name] = {
+node_config = {
     "recognition": "OCR",
     "expected": [target_text],
     "roi": roi,
@@ -101,12 +75,11 @@ existing[node_name] = {
     "post_delay": post_delay,
     "timeout": timeout,
 }
-save_pipeline(
-    pipeline_json=json.dumps(existing, ensure_ascii=False, indent=4),
-    output_path=str(pipeline_path),
-    overwrite=True,
-)
+# 本地原子写入；错误抛出，只有成功才返回实际文件路径。
+result_path = merge_into_pipeline(pipeline_path, node_name, node_config, overwrite)
 ```
+
+目标必须是项目内、Interface 声明资源的 `pipeline/` 子目录下的 `.json` / `.jsonc` 文件。拒绝越界路径、符号链接、无效 JSON/JSONC 或重复键，未成功不回显写入。已有节点保留其值、仅在 `--overwrite` 下覆盖同名节点；JSONC 写回时规范化为标准 JSON（原有注释和格式不保留）。MaaMCP 的 `load_pipeline` / `save_pipeline` 仅用于它自己的暂存 pipelines 目录；不要放宽该安全边界。
 
 ## ROI 扩大示意
 
@@ -154,7 +127,7 @@ python "<skill-dir>/scripts/generate_node.py" "角色" UI_RoleListPage resource/
 - 对会消耗资源或改变账号状态的节点，默认生成 `DoNothing` 或单独验证节点；只有用户明确要执行时才生成直接点击确认。
 - 如果需要 Python，先决定是 CustomAction 还是 CustomRecognition：动作/控制流用 CustomAction；识别后处理和动态 box 返回用 CustomRecognition。
 
-1. **`ocr()` 自动截图**：无需为了 OCR 重复截图；自动推导基准尺寸是例外，需单独在 OCR 前后读 `screencap(include_metadata=True)` 的 `coordinate_size`；两次独立截图只是尽力检测尺寸变化，不能证明 OCR 与 metadata 属于同一帧（例如中间变化后恢复）；显式尺寸会跳过 metadata 查询和前后校验，调用者须确认尺寸与 OCR box 的坐标系一致。更换 MCP provider 时先确认工具接口。
+1. **`ocr()` 自动截图**：MaaMCP v1.4.0 的 `ocr(include_metadata=True)` 直接得到本次识别对应的完整截图 `coordinate_size`，不额外读尺寸；模型下载后取重试成功的那一帧。若支持同帧 metadata 但返回缺失或非法，停止而不降级。v1.3.1 兼容模式仅在 OCR 前后尽力检测可见尺寸变化（仍不能排除中间变换后恢复）；显式尺寸始终优先，调用者须确认与 OCR box 的坐标系一致。不要使用裁剪/缩放后的 `image_size`。
 2. **ROI 不是越大越好**：旧的 `expand=75` 经验值会让 OCR 把"角色"拆成"电"+"色"；当前工具默认 `expand=20`。多数节点 sweet spot 是 `expand=20-30`。
 3. **特殊节点需要小 ROI**："城堡" expand≥20 全失败，**只接受 0-15**（上方有图标 M/3.9m/1077/👍 干扰）。
 4. **`expected` 必须匹配当前资源实际显示文本**：在 MaaGumballs 中文资源里 `["角色"]` 正确、`["Role"]` 找不到；跨语言项目要按目标资源/locale 写实际 OCR 文本或项目约定的 i18n 形式。
@@ -165,7 +138,7 @@ python "<skill-dir>/scripts/generate_node.py" "角色" UI_RoleListPage resource/
    - 正确模式参考 marry.json 里的 `CastleHall` 节点：父级 orchestrator 节点的 `next` 列表里放 `[JumpBack]XXXEntry` + `[JumpBack]XXXSwipeDown` + `[JumpBack]XXXSwipeUp` 等
    - 滚动容错 ROI 范围参考 `CastleHallEntry`: `[60, 391, 609, 795]`
 8. **`run_pipeline` 必须有手动超时意识**：超过 ~10 秒不返回要主动停止，可能 ROI/expected 配错或 OCR 引擎卡住。
-9. **改完 pipeline 文件后调 `load_pipeline(path)` 即可**：**不需要重启 server**。`run_pipeline` 每次都按 `pipeline_path` 从磁盘读最新内容，reload 后立即生效。
+9. **改完项目 pipeline 后使用 `run_pipeline` 验证**：不需要重启 server。项目路径可以由 `run_pipeline` 读取；MaaMCP 的 `load_pipeline`/ `save_pipeline` 只接受其应用数据 pipelines 目录，不用于直接改项目文件。
 10. **可滚动 UI 用统一大 ROI**：当多个目标在同一个可滚动列表（如城堡建筑列表）时，**所有节点共用同一 ROI** `[x, top_y, w, full_h]`，覆盖整个滚动区域。避免每个节点各自 ROI 滚动后失效。前提：每个节点的 `expected` 文字是唯一的（OCR 按 expected 匹配不会冲突）。
 11. **ROI 上边界 ≤ 元素最小 y**：目标元素在 y=424 时，ROI y 起点必须 ≤ 424，否则切掉顶部导致 OCR 失败。例：原 ROI `[100, 450, ...]` 把"城堡管理"切掉 26px → 改为 `[100, 400, ...]` 通过。
 12. **卡住时截图查看**：节点超时、OCR 找不到、行为异常时，调 `screencap` 看当前屏幕实际状态。可能界面已不在预期页、可能位置已被遮挡。

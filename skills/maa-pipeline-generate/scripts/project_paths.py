@@ -44,12 +44,12 @@ def resolve_pipeline_path(
     )
     path = Path(pipeline_file)
     if path.is_absolute():
-        return path
+        return _validate_pipeline_path(path, context)
 
     # Paths with a directory component are project-relative. They may target a
     # new file, so existence must not affect resolution.
     if len(path.parts) > 1:
-        return context.root / path
+        return _validate_pipeline_path(context.root / path, context)
 
     candidates = [
         resource_dir / "pipeline" / path
@@ -58,7 +58,7 @@ def resolve_pipeline_path(
     ]
     unique_candidates = _unique_paths(candidates)
     if len(unique_candidates) == 1:
-        return unique_candidates[0]
+        return _validate_pipeline_path(unique_candidates[0], context)
     if len(unique_candidates) > 1:
         rendered = ", ".join(str(item) for item in unique_candidates)
         raise RuntimeError(f"pipeline 文件名 `{path}` 在多个声明资源中匹配: {rendered}")
@@ -67,10 +67,40 @@ def resolve_pipeline_path(
         [resource_dir / "pipeline" for resource_dir in context.resource_dirs]
     )
     if len(pipeline_dirs) == 1:
-        return pipeline_dirs[0] / path
+        return _validate_pipeline_path(pipeline_dirs[0] / path, context)
     rendered = ", ".join(str(item) for item in pipeline_dirs)
     raise RuntimeError(f"无法唯一确定新 pipeline 文件 `{path}` 的资源目录: {rendered}")
 
+
+
+def _validate_pipeline_path(path: Path, context: ProjectContext) -> Path:
+    """Allow JSON/JSONC only under a declared, in-project pipeline directory."""
+    root = context.root.resolve()
+    if path.suffix.lower() not in {".json", ".jsonc"} or ".." in path.parts:
+        raise RuntimeError(f"pipeline 路径必须为项目内 .json/.jsonc 文件，禁止路径穿越: {path}")
+    if not path.is_relative_to(root):
+        raise RuntimeError(f"pipeline 路径越界，不在当前项目内: {path}")
+    # Do not follow a destination or directory symlink when writing. resolve()
+    # below also rejects Windows junctions which escape the selected root.
+    current = root
+    for part in path.relative_to(root).parts:
+        current /= part
+        if current.is_symlink():
+            raise RuntimeError(f"pipeline 路径禁止符号链接: {current}")
+    try:
+        resolved = path.resolve()
+        pipeline_dirs = [directory / "pipeline" for directory in context.resource_dirs]
+        allowed = any(directory.is_relative_to(root) and
+                      directory.resolve().is_relative_to(root) and
+                      resolved.is_relative_to(directory) and resolved != directory
+                      for directory in pipeline_dirs)
+    except (OSError, RuntimeError) as exc:
+        raise RuntimeError(f"无法解析 pipeline 路径: {path}: {exc}") from exc
+    if not resolved.is_relative_to(root) or not allowed:
+        raise RuntimeError(f"pipeline 路径越界，不在当前项目声明的资源 pipeline 目录内: {path}")
+    if resolved.exists() and not resolved.is_file():
+        raise RuntimeError(f"pipeline 目标不是普通文件: {path}")
+    return resolved
 
 def _context_for_root(root: Path, *, require_interface: bool) -> ProjectContext:
     interface_path = _find_interface(root)
@@ -85,7 +115,10 @@ def _context_for_root(root: Path, *, require_interface: bool) -> ProjectContext:
     if interface_path.parent == root and root.name == "assets":
         root = root.parent
 
-    interface = _load_json(interface_path)
+    try:
+        interface = _load_json(interface_path)
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f"读取主 Interface 失败: {interface_path}: {exc}") from exc
     if not isinstance(interface, dict):
         raise RuntimeError(f"主 Interface {interface_path} 顶层不是 JSON object")
     return ProjectContext(root, interface_path, _declared_resource_dirs(interface_path, interface))
@@ -143,11 +176,21 @@ def _unique_paths(paths: list[Path]) -> tuple[Path, ...]:
 
 
 def _load_json(path: Path) -> Any:
-    text = path.read_text(encoding="utf-8")
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return json.loads(_normalize_jsonc(text))
+    text = path.read_text(encoding="utf-8-sig")
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"重复 JSON key: {key}")
+            result[key] = value
+        return result
+
+    def invalid_constant(value):
+        raise ValueError(f"非法 JSON 数值: {value}")
+
+    return json.loads(_normalize_jsonc(text), object_pairs_hook=unique_object,
+                      parse_constant=invalid_constant)
 
 
 def _normalize_jsonc(text: str) -> str:
@@ -225,7 +268,11 @@ def _strip_trailing_commas(text: str) -> str:
             next_index = i + 1
             while next_index < len(text) and text[next_index].isspace():
                 next_index += 1
-            if next_index < len(text) and text[next_index] in "]}":
+            previous = i - 1
+            while previous >= 0 and text[previous].isspace():
+                previous -= 1
+            if (next_index < len(text) and text[next_index] in "]}" and
+                    previous >= 0 and text[previous] not in "{[,:"):
                 continue
         output.append(char)
 

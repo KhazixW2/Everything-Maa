@@ -1,12 +1,23 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _npm_publish_commands(workflow):
+    """Enumerate publish occurrences in parsed step bodies, including block YAML."""
+    return [
+        (job_name, step.get("name"))
+        for job_name, job in workflow["jobs"].items()
+        for step in job.get("steps", [])
+        for _ in re.finditer(r"\bnpm\s+publish\b", step.get("run", ""))
+    ]
 
 
 def test_release_metadata_and_packaged_validator_are_present():
@@ -53,9 +64,13 @@ def test_release_workflow_publishes_only_for_tags_with_oidc():
     assert steps["Check tag and release contract"]["if"] == "github.ref_type == 'tag'"
     assert "npm run release:check -- --tag" in steps["Check tag and release contract"]["run"]
     assert "npm pack --ignore-scripts" in steps["Build tarball once and record integrity"]["run"]
+    rehearsal = steps["Rehearse npm publish without credentials"]
+    assert rehearsal["env"]["FILENAME"] == "${{ steps.pack.outputs.filename }}"
+    assert rehearsal["run"] == 'npm publish "./artifact/$FILENAME" --ignore-scripts --dry-run'
     smoke = steps["Smoke the actual release tarball with both MaaMCP versions"]
     upload = next(step for step in verify["steps"] if step.get("uses", "").startswith("actions/upload-artifact@"))
     assert 'npm run smoke:artifact -- "artifact/$FILENAME"' in smoke["run"]
+    assert verify["steps"].index(rehearsal) < verify["steps"].index(upload)
     assert verify["steps"].index(smoke) < verify["steps"].index(upload)
 
     # Only the privileged, verified tag job may publish; the exact tarball
@@ -67,8 +82,19 @@ def test_release_workflow_publishes_only_for_tags_with_oidc():
     assert "actual !== INTEGRITY" in preflight["run"]
     assert "data.dist?.integrity !== INTEGRITY" in preflight["run"]
     assert npm_publish["if"] == "steps.preflight.outputs.published != 'true'"
-    assert npm_publish["run"] == 'npm publish "artifact/$FILENAME" --ignore-scripts'
+    assert npm_publish["env"]["FILENAME"] == "${{ needs.verify.outputs.filename }}"
+    assert npm_publish["run"] == 'npm publish "./artifact/$FILENAME" --ignore-scripts'
     assert "data.dist?.integrity !== INTEGRITY" in publish_steps["Confirm npm published the tested bytes"]["run"]
-    assert source.count("npm publish ") == 1
+    # The only other publish command is the credential-free dry run.
+    assert _npm_publish_commands(workflow) == [
+        ("verify", "Rehearse npm publish without credentials"),
+        ("publish", "Publish to npm with trusted publishing"),
+    ]
+    ci = yaml.load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    contract = ci["jobs"]["release-contract"]
+    assert "permissions" not in contract and ci["permissions"] == {"contents": "read"}
+    ci_rehearsal = next(step for step in contract["steps"] if step.get("name") == "Rehearse npm publish without credentials")
+    assert rehearsal["run"] in ci_rehearsal["run"]
+    assert _npm_publish_commands(ci) == [("release-contract", "Rehearse npm publish without credentials")]
     assert "NPM_TOKEN" not in source
     assert "gh release create" in release["steps"][-1]["run"]

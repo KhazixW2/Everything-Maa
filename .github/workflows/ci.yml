@@ -48,10 +48,17 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run release:check
+      - name: Rehearse npm publish without credentials
+        shell: bash
+        run: |
+          mkdir -p artifact
+          npm pack --ignore-scripts --pack-destination artifact
+          FILENAME="everything-maa-$(node -p "require('./package.json').version").tgz"
+          npm publish "./artifact/$FILENAME" --ignore-scripts --dry-run
 
   artifact-smoke:
     if: github.event_name == 'pull_request' || github.ref_name == 'main'
